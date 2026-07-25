@@ -37,14 +37,15 @@ export default function SignUpScreen() {
   const [pendingLeaveTarget, setPendingLeaveTarget] = useState<(() => void) | null>(null);
 
   const selectedCountry = COUNTRY_CODES.find(c => c.code === countryCode) ?? COUNTRY_CODES[0];
-  const fullPhone = `${countryCode} ${phone.trim()}`;
+  const isPhoneRequired = Platform.OS !== "ios";
+  const fullPhone = phone.trim() ? `${countryCode} ${phone.trim()}` : "";
   const phoneDigits = phone.replace(/\D/g, "");
   const emailTrimmed = email.trim();
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed);
   const isFormValid =
     !!fullName.trim() &&
-    !!phone.trim() &&
-    phoneDigits.length >= 7 &&
+    (!isPhoneRequired || !!phone.trim()) &&
+    (!phone.trim() || phoneDigits.length >= 7) &&
     !!emailTrimmed &&
     isEmailValid &&
     password.length >= 6 &&
@@ -53,8 +54,8 @@ export default function SignUpScreen() {
 
   const validate = () => {
     if (!fullName.trim()) return "Please enter your full name.";
-    if (!phone.trim()) return "Please enter your phone number.";
-    if (phoneDigits.length < 7) return "Enter a valid phone number.";
+    if (isPhoneRequired && !phone.trim()) return "Please enter your phone number.";
+    if (phone.trim() && phoneDigits.length < 7) return "Enter a valid phone number.";
     if (!emailTrimmed) return "Please enter your email address.";
     if (!isEmailValid) return "Enter a valid email address.";
     if (password.length < 6) return "Password must be at least 6 characters.";
@@ -161,7 +162,9 @@ export default function SignUpScreen() {
             />
 
             {/* Phone */}
-            <Text style={[s.label, s.mt]}>PHONE / WHATSAPP</Text>
+            <Text style={[s.label, s.mt]}>
+              PHONE / WHATSAPP{!isPhoneRequired ? " (OPTIONAL)" : ""}
+            </Text>
             <View style={s.phoneRow}>
               {/* Country code picker */}
               <View style={s.codeWrap}>
