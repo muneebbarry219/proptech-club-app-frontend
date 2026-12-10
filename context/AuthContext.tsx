@@ -89,8 +89,9 @@ const authHeaders = {
 };
 
 function logBackendPayload(url: string, method: string, body?: unknown) {
-  if (body === undefined) return;
-  console.log("[Backend Payload]", { method, url, body });
+  // Never log bodies: they carry passwords, tokens and personal data.
+  if (body === undefined || !__DEV__) return;
+  console.log("[Backend Request]", { method, url: url.split("?")[0] });
 }
 
 async function supabaseSignUp(email: string, password: string) {
@@ -354,9 +355,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return new Response(JSON.stringify({ error: "Not authenticated" }), { status: 401 });
     }
 
+    // Paths go to the database REST API; a full Supabase URL (e.g. Storage) is used as is.
+    const url = path.startsWith(SUPABASE_URL) ? path : `${DB_URL}${path}`;
     const makeReq = (tok: string) =>
-      (logBackendPayload(`${DB_URL}${path}`, options?.method ?? "GET", options?.body),
-      fetch(`${DB_URL}${path}`, {
+      (logBackendPayload(url, options?.method ?? "GET", typeof options?.body === "string" ? options.body : undefined),
+      fetch(url, {
         ...options,
         headers: {
           "Content-Type": "application/json",
