@@ -3,7 +3,7 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensio
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { Image as ExpoImage } from "expo-image";
-import { ArrowRight, CalendarDays, PenLine, Users } from "lucide-react-native";
+import { ArrowRight, Building2, CalendarDays, PenLine, Users } from "lucide-react-native";
 import { useAuth } from "../context/AuthContext";
 import AppShell from "../components/layout/AppShell";
 import AuthRequiredModal from "../components/modals/AuthRequiredModal";
@@ -49,6 +49,9 @@ export default function HomeScreen() {
   const [showAuthPrompt, setShowAuthPrompt] = useState(false);
   const [insights, setInsights] = useState<ArticleInsight[]>([]);
   const isAdmin = isAuthenticated && user?.id === ADMIN_USER_ID;
+  // Property distribution module: platform admin, developers and brokers only.
+  const canUseDistribution =
+    isAdmin || profile?.role === "real_estate_developer" || profile?.role === "broker_consultant";
 
   const contentWidth = Math.max(width - 32, 0);
   const actionCardWidth = (contentWidth - 12) / 2;
@@ -203,6 +206,29 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
+        {canUseDistribution ? (
+          <TouchableOpacity
+            onPress={() => router.push("/distribution" as any)}
+            activeOpacity={0.88}
+            style={s.distributionCard}
+          >
+            <LinearGradient
+              colors={["#0E7C86", "#1B196A"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFillObject}
+            />
+            <View style={s.distributionIcon}>
+              <Building2 size={18} color="#FFFFFF" strokeWidth={2} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.distributionTitle}>Property Distribution</Text>
+              <Text style={s.distributionText}>Pakistan broker network</Text>
+            </View>
+            <ArrowRight size={18} color="#FFFFFF" strokeWidth={2.2} />
+          </TouchableOpacity>
+        ) : null}
+
         <View style={s.insightsSection}>
           <View style={s.insightsHeader}>
             <Text style={s.insightsHeading}>Hot News From The Market</Text>
@@ -337,6 +363,26 @@ const s = StyleSheet.create({
     paddingRight: 8,
     flexShrink: 1,
   },
+  distributionCard: {
+    marginHorizontal: 16,
+    marginTop: 14,
+    borderRadius: 18,
+    overflow: "hidden",
+    padding: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  distributionIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: "rgba(255,255,255,0.14)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  distributionTitle: { color: "#fff", fontSize: 15, fontFamily: "Outfit_600SemiBold", letterSpacing: 0 },
+  distributionText: { color: "rgba(255,255,255,0.75)", fontSize: 11, fontFamily: "Outfit_400Regular", letterSpacing: 0, marginTop: 2 },
   insightsSection: { flex: 1, marginTop: 28 },
   insightsHeader: {
     flexDirection: "row",

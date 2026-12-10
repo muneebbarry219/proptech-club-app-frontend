@@ -123,7 +123,6 @@ function PasswordSheet({
       }
 
       const payload = { password: newPass };
-      console.log("[Backend Payload]", { method: "PUT", url: `${AUTH_URL}/user`, body: payload });
       const res = await fetch(`${AUTH_URL}/user`, {
         method: "PUT",
         headers: {
