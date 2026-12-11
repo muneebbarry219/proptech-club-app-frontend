@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Linking, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Ban, Building2, Check, Link2, Plus, RotateCcw, Trash2, UserPlus, Wallet, X } from "lucide-react-native";
+import { Archive, Ban, Building2, Check, Link2, Plus, RotateCcw, Trash2, UserPlus, Wallet, X } from "lucide-react-native";
 import { normalizeUserRole, useAuth } from "../../../context/AuthContext";
 import { shortDate, usd, usdCompact } from "../../../features/distribution/format";
 import {
@@ -143,19 +143,64 @@ export default function AdminDashboard() {
             <Button small variant="secondary" icon={Plus} label="New project for this developer" style={{ alignSelf: "flex-start" }}
               onPress={() => router.push({ pathname: "/distribution/developer/project-form", params: { developerId: d.id } } as any)} />
             {state.projects.filter((p) => p.developerId === d.id).map((p) => {
-              const sum = inventorySummary(projectUnits(state, p.id));
+              const units = projectUnits(state, p.id);
+              const sum = inventorySummary(units);
               const brokers = state.access.filter((a) => a.projectId === p.id).length;
+              const unitIds = new Set(units.map((u) => u.id));
+              const hasHistory =
+                state.sales.some((s) => s.projectId === p.id) || state.reservations.some((r) => unitIds.has(r.unitId));
               return (
                 <Card key={p.id} onPress={() => router.push(`/distribution/developer/project/${p.id}` as any)}>
                   <Row style={{ justifyContent: "space-between", marginBottom: 4 }}>
                     <Strong style={{ flex: 1 }}>{p.name}</Strong>
                     <StatusBadge status={p.status} />
+                    {hasHistory ? (
+                      p.status !== "archived" ? (
+                        <TouchableOpacity
+                          accessibilityLabel={`Archive ${p.name}`}
+                          hitSlop={10}
+                          style={styles.iconBtn}
+                          onPress={() =>
+                            confirmAction(
+                              "Archive this project?",
+                              `${p.name} has reservations or sales, so it can't be deleted. Archiving hides it from brokers and keeps its records.`,
+                              "Archive",
+                              () => void act((api) => api.updateProject(p.id, { status: "archived" }), "Project archived"),
+                            )
+                          }
+                        >
+                          <Archive size={17} color={C.muted} />
+                        </TouchableOpacity>
+                      ) : null
+                    ) : (
+                      <TouchableOpacity
+                        accessibilityLabel={`Delete ${p.name}`}
+                        hitSlop={10}
+                        style={styles.iconBtn}
+                        onPress={() =>
+                          confirmAction(
+                            "Delete this project?",
+                            `${p.name}, its ${sum.total} units, payment plans, material and broker access will be deleted. This can't be undone.`,
+                            "Delete",
+                            () => void act((api) => api.deleteProject(p.id), "Project deleted"),
+                          )
+                        }
+                      >
+                        <Trash2 size={17} color={C.danger} />
+                      </TouchableOpacity>
+                    )}
                   </Row>
                   <Muted style={{ marginBottom: 8 }}>{p.city} · {sum.total} units · {brokers} brokers · {p.commissionRate}%</Muted>
                   <InventoryBar byStatus={sum.byStatus} total={sum.total} />
                 </Card>
               );
             })}
+            {state.projects.every((p) => p.developerId !== d.id) ? (
+              <Button small variant="danger" icon={Trash2} label="Delete company" style={{ alignSelf: "flex-start" }}
+                onPress={() => confirmAction("Delete this company?",
+                  `${d.name}, its verification details and linked accounts will be removed. This can't be undone.`, "Delete",
+                  () => void act((api) => api.deleteDeveloper(d.id), "Company deleted"))} />
+            ) : null}
           </Section>
         ))
       ) : null}
@@ -785,6 +830,7 @@ function DeveloperMembers({ developerId }: { developerId: string }) {
 }
 
 const styles = StyleSheet.create({
+  iconBtn: { marginLeft: 10, width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center" },
   search: {
     backgroundColor: "#fff", borderRadius: 12, borderWidth: 1, borderColor: "rgba(49,47,184,0.16)",
     paddingHorizontal: 12, paddingVertical: 9, fontSize: 14, color: C.text,

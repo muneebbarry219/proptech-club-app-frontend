@@ -302,6 +302,21 @@ export function createApi(apiFetch: ApiFetch, getState: () => DistributionState,
       }
     },
 
+    /** Admin: delete a developer company that has no projects (its KYC and linked accounts go with it). */
+    async deleteDeveloper(developerId: string) {
+      if (getState().projects.some((p) => p.developerId === developerId)) {
+        throw new Error("Delete or archive this company's projects first.");
+      }
+      try {
+        await mustChange("DELETE", `/dist_developers?id=${eq(developerId)}`);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (/foreign key|violates/i.test(msg)) throw new Error("This company still has records linked to it, so it can't be deleted. Suspend it instead.");
+        if (/permission|no longer exists/i.test(msg)) throw new Error("Only LandTrack admins can delete companies.");
+        throw e;
+      }
+    },
+
     async addCollateral(projectId: string, input: Omit<Collateral, "id">) {
       if (!input.title.trim()) throw new Error("Title is required.");
       if (!/^https:\/\/\S+$/i.test(input.url.trim())) throw new Error("Enter a full link starting with https://");
