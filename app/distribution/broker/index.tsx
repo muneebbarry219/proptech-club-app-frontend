@@ -2,7 +2,7 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ChevronRight, Clock, UserPlus } from "lucide-react-native";
-import { relativeTime, shortDate, usd, usdCompact } from "../../../features/distribution/format";
+import { money, relativeTime, shortDate, usd, usdCompact } from "../../../features/distribution/format";
 import { brokerPerformance, brokerProjects, brokerUnits } from "../../../features/distribution/selectors";
 import { useDistribution } from "../../../features/distribution/store";
 import type { LeadStatus } from "../../../features/distribution/types";
@@ -98,7 +98,7 @@ export default function BrokerDashboard() {
                 <Muted>{developer?.name} · {p.district}, {p.city}, {p.country}</Muted>
                 <Row style={{ marginTop: 10, justifyContent: "space-between" }}>
                   <Text style={styles.metric}>{available.length} available</Text>
-                  <Text style={styles.metric}>{from ? `from ${usd(from)}` : "—"}</Text>
+                  <Text style={styles.metric}>{from ? `from ${money(from, p.currency)}` : "—"}</Text>
                   <Text style={[styles.metric, { color: "#15803D" }]}>{p.commissionRate}% commission</Text>
                 </Row>
               </Card>
@@ -150,7 +150,7 @@ export default function BrokerDashboard() {
             return (
               <Card key={r.id} onPress={unit ? () => router.push(`/distribution/unit/${unit.id}` as any) : undefined}>
                 <Row style={{ justifyContent: "space-between" }}>
-                  <Strong>{unit?.code} · {usd(unit?.priceUsd ?? 0)}</Strong>
+                  <Strong>{unit?.code} · {money(unit?.priceUsd ?? 0, project?.currency)}</Strong>
                   <StatusBadge status={sale ? sale.stage : r.status} label={sale ? (sale.stage === "booked" ? "reserved" : sale.stage) : r.status === "requested" ? "awaiting developer" : r.status} />
                 </Row>
                 <Muted>{project?.name} · for {lead?.fullName}</Muted>
@@ -178,13 +178,14 @@ export default function BrokerDashboard() {
           {commissions.map((c) => {
             const sale = state.sales.find((s) => s.id === c.saleId);
             const unit = state.units.find((u) => u.id === sale?.unitId);
+            const currency = state.projects.find((p) => p.id === sale?.projectId)?.currency;
             return (
               <Card key={c.id}>
                 <Row style={{ justifyContent: "space-between" }}>
-                  <Strong>{usd(c.amountUsd)}</Strong>
+                  <Strong>{money(c.amountUsd, currency)}</Strong>
                   <StatusBadge status={c.status} label={c.status === "earned" ? "payable" : c.status} />
                 </Row>
-                <Muted>{unit?.code} · {c.ratePct}% of {usd(sale?.priceUsd ?? 0)}{c.paidAt ? ` · paid ${shortDate(c.paidAt)}` : ""}</Muted>
+                <Muted>{unit?.code} · {c.ratePct}% of {money(sale?.priceUsd ?? 0, currency)}{c.paidAt ? ` · paid ${shortDate(c.paidAt)}` : ""}</Muted>
               </Card>
             );
           })}

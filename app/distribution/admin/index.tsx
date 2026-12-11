@@ -3,9 +3,9 @@ import { Linking, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } 
 import { useRouter } from "expo-router";
 import { Archive, Ban, Building2, Check, Link2, Plus, RotateCcw, Trash2, UserPlus, Wallet, X } from "lucide-react-native";
 import { normalizeUserRole, useAuth } from "../../../context/AuthContext";
-import { shortDate, usd, usdCompact } from "../../../features/distribution/format";
+import { money, shortDate, toUsd, usd, usdCompact } from "../../../features/distribution/format";
 import {
-  brokerPerformance, cityReport, inventorySummary, projectUnits, salesPipeline,
+  brokerPerformance, cityReport, currencyOf, inventorySummary, projectUnits, salesPipeline,
 } from "../../../features/distribution/selectors";
 import { useDistribution } from "../../../features/distribution/store";
 import { PK_CITIES, type PkCity } from "../../../features/distribution/types";
@@ -40,6 +40,8 @@ export default function AdminDashboard() {
   const perf = brokerPerformance(state);
   const unassigned = state.leads.filter((l) => !l.brokerId);
   const payable = state.commissions.filter((c) => c.status === "earned");
+  const cur = currencyOf(state);
+  const saleCurrency = (saleId: string) => cur(state.sales.find((s) => s.id === saleId)?.projectId);
   const selectedBroker = state.brokers.find((b) => b.id === (accessBroker || approved[0]?.id));
   const leads = leadFilter === "unassigned" ? unassigned : state.leads;
 
@@ -69,7 +71,7 @@ export default function AdminDashboard() {
               tone={pendingBrokers.length ? "amber" : undefined}
             />
             <Stat label="Sales via network" value={usdCompact(pipeline[2].valueUsd + pipeline[3].valueUsd)} hint={`${pipeline[2].count + pipeline[3].count} units`} tone="blue" />
-            <Stat label="Commission payable" value={usd(payable.reduce((t, c) => t + c.amountUsd, 0))} tone="green" />
+            <Stat label="Commission payable" value={usd(payable.reduce((t, c) => t + toUsd(c.amountUsd, saleCurrency(c.saleId)), 0))} tone="green" />
           </StatGrid>
 
           <Section title="Sales pipeline">
@@ -390,13 +392,13 @@ export default function AdminDashboard() {
               return (
                 <Card key={c.id}>
                   <Row style={{ justifyContent: "space-between" }}>
-                    <Strong>{usd(c.amountUsd)} · {broker?.agency}</Strong>
+                    <Strong>{money(c.amountUsd, saleCurrency(c.saleId))} · {broker?.agency}</Strong>
                     <StatusBadge status={c.status} label={c.status === "earned" ? "payable" : c.status} />
                   </Row>
-                  <Muted>{unit?.code} · {c.ratePct}% of {usd(sale?.priceUsd ?? 0)} · sale {sale?.stage}{c.paidAt ? ` · paid ${shortDate(c.paidAt)}` : ""}</Muted>
+                  <Muted>{unit?.code} · {c.ratePct}% of {money(sale?.priceUsd ?? 0, saleCurrency(c.saleId))} · sale {sale?.stage}{c.paidAt ? ` · paid ${shortDate(c.paidAt)}` : ""}</Muted>
                   {c.status === "earned" ? (
                     <Button small variant="success" icon={Wallet} label="Mark as paid" style={{ alignSelf: "flex-start", marginTop: 8 }}
-                      onPress={() => confirmAction("Record payout?", `${usd(c.amountUsd)} to ${broker?.agency}`, "Mark paid", () => void act((api) => api.markCommissionPaid(c.id), "Payout recorded"))} />
+                      onPress={() => confirmAction("Record payout?", `${money(c.amountUsd, saleCurrency(c.saleId))} to ${broker?.agency}`, "Mark paid", () => void act((api) => api.markCommissionPaid(c.id), "Payout recorded"))} />
                   ) : null}
                 </Card>
               );

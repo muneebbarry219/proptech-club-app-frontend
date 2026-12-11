@@ -72,6 +72,9 @@ export interface Collateral {
   url: string;
 }
 
+/** Currency a project's prices, sales and commissions are in. */
+export type Currency = "USD" | "PKR";
+
 export interface Project {
   id: string;
   developerId: string;
@@ -83,6 +86,8 @@ export interface Project {
   handover: string;
   /** Broker commission, % of unit price */
   commissionRate: number;
+  /** Prices, sales and commissions of this project are in this currency. */
+  currency: Currency;
   status: ProjectStatus;
   accentColor: string;
   amenities: string[];
@@ -100,6 +105,7 @@ export interface Unit {
   unitType: string;
   bedrooms: number;
   areaSqm: number;
+  /** Price in the project's currency (the database column is still named price_usd). */
   priceUsd: number;
   view: string;
   status: UnitStatus;

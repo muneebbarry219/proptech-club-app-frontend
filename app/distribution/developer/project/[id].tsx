@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Archive, Download, FileSpreadsheet, Link2, Pencil, Plus, Send, Trash2 } from "lucide-react-native";
-import { planSummary, usd, usdCompact } from "../../../../features/distribution/format";
+import { money, moneyCompact, planSummary } from "../../../../features/distribution/format";
 import { inventorySummary, projectUnits } from "../../../../features/distribution/selectors";
 import { openCollateral, sharePaymentPlans, sharePriceList } from "../../../../features/distribution/share";
 import { useDistribution } from "../../../../features/distribution/store";
@@ -61,7 +61,7 @@ export default function DeveloperProjectScreen() {
     >
       <StatGrid>
         <Stat label="Units" value={summary.total} />
-        <Stat label="Available value" value={usdCompact(summary.availableValueUsd)} tone="green" hint={`${summary.byStatus.available} units`} />
+        <Stat label="Available value" value={moneyCompact(summary.availableValueUsd, project.currency)} tone="green" hint={`${summary.byStatus.available} units`} />
       </StatGrid>
       <Card><InventoryBar byStatus={summary.byStatus} total={summary.total} /></Card>
 
@@ -171,7 +171,7 @@ export default function DeveloperProjectScreen() {
                     <Muted>{u.unitType} · {u.areaSqm} m² · {u.view}{allocated ? ` · ⟶ ${allocated}` : ""}</Muted>
                   </View>
                   <View style={{ alignItems: "flex-end", gap: 3 }}>
-                    <Text style={styles.price}>{usd(u.priceUsd)}</Text>
+                    <Text style={styles.price}>{money(u.priceUsd, project.currency)}</Text>
                     <StatusBadge status={u.status} />
                   </View>
                 </TouchableOpacity>

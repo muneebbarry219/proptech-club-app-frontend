@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { FileText, Link2, Table2 } from "lucide-react-native";
-import { planSummary, usd } from "../../../features/distribution/format";
+import { money, planSummary } from "../../../features/distribution/format";
 import { brokerUnits, inventorySummary } from "../../../features/distribution/selectors";
 import { openCollateral, sharePaymentPlans, sharePriceList } from "../../../features/distribution/share";
 import { useDistribution } from "../../../features/distribution/store";
@@ -38,7 +38,7 @@ export default function BrokerProjectScreen() {
     <DScreen eyebrow={developer?.name} title={project.name} subtitle={`${project.district}, ${project.city}, ${project.country}`} backTo="/distribution/broker">
       <Card style={{ backgroundColor: project.accentColor, gap: 6 }}>
         <Text style={styles.heroText}>{project.description}</Text>
-        <Text style={styles.heroMeta}>Handover {project.handover} · Your commission {project.commissionRate}% · Prices in USD</Text>
+        <Text style={styles.heroMeta}>Handover {project.handover} · Your commission {project.commissionRate}% · Prices in {project.currency}</Text>
       </Card>
 
       {project.amenities.length ? (
@@ -84,7 +84,7 @@ export default function BrokerProjectScreen() {
                   <Muted>{u.unitType} · {u.areaSqm} m² · {u.floor === 0 ? u.tower : `Fl ${u.floor}`} · {u.view}</Muted>
                 </View>
                 <View style={{ alignItems: "flex-end", gap: 3 }}>
-                  <Text style={styles.price}>{usd(u.priceUsd)}</Text>
+                  <Text style={styles.price}>{money(u.priceUsd, project.currency)}</Text>
                   {u.status !== "available" ? <StatusBadge status={u.status} /> : null}
                 </View>
               </TouchableOpacity>

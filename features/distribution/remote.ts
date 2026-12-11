@@ -90,6 +90,7 @@ const byCreated = (a: any, b: any) => String(a.created_at).localeCompare(String(
 const toProject = (r: any): Project => ({
   id: r.id, developerId: r.developer_id, name: r.name, city: r.city, country: r.country, district: r.district,
   description: r.description, handover: r.handover, commissionRate: num(r.commission_rate), status: r.status,
+  currency: r.currency === "PKR" ? "PKR" : "USD",
   accentColor: r.accent_color, amenities: r.amenities ?? [],
   paymentPlans: [...(r.dist_payment_plans ?? [])].sort(byCreated).map(toPlan),
   collateral: [...(r.dist_collateral ?? [])].sort(byCreated).map(toCollateral),
@@ -243,6 +244,8 @@ export function createApi(apiFetch: ApiFetch, getState: () => DistributionState,
         developer_id: developerId, name: input.name.trim(), city: input.city, country: input.country, district: input.district,
         description: input.description, handover: input.handover, commission_rate: input.commissionRate, status: input.status,
         amenities: input.amenities, accent_color: ACCENTS[count % ACCENTS.length],
+        // Sent only when not USD, so creating projects still works before the currency migration is run.
+        ...(input.currency && input.currency !== "USD" ? { currency: input.currency } : {}),
       });
       await insert("dist_payment_plans", {
         project_id: row.id, name: "20/80 Handover", down_payment_pct: 20, installment_pct: 0, installment_count: 0,
@@ -255,7 +258,7 @@ export function createApi(apiFetch: ApiFetch, getState: () => DistributionState,
       fail(checkProject(input));
       const map: Record<string, string> = {
         name: "name", city: "city", country: "country", district: "district", description: "description",
-        handover: "handover", commissionRate: "commission_rate", status: "status", amenities: "amenities",
+        handover: "handover", commissionRate: "commission_rate", status: "status", amenities: "amenities", currency: "currency",
       };
       const patch: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(input)) if (value !== undefined && map[key]) patch[map[key]] = key === "name" ? String(value).trim() : value;

@@ -102,7 +102,7 @@ export default function DistributionHub() {
             <View style={styles.roleIcon}><UserPlus size={18} color={C.primary} /></View>
             <View style={{ flex: 1 }}>
               <Strong>Join the broker network</Strong>
-              <Muted>Sell international projects to buyers in Pakistan, priced in USD.</Muted>
+              <Muted>Sell property projects to buyers in Pakistan, in USD or PKR.</Muted>
             </View>
           </Row>
           <Button label="Apply as a broker" icon={UserPlus} onPress={() => router.push("/distribution/broker/register" as any)} />

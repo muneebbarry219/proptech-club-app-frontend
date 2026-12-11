@@ -14,6 +14,7 @@ export interface ProjectInput {
   description: string;
   handover: string;
   commissionRate: number;
+  currency?: Project["currency"];
   status: Project["status"];
   amenities: string[];
 }

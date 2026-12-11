@@ -1,7 +1,7 @@
 import { Linking, Platform, Share } from "react-native";
 import { unitsToCsv } from "./csv";
 import { notify } from "./ui";
-import { planSummary, usd } from "./format";
+import { money, planSummary } from "./format";
 import type { Collateral, Project, Unit } from "./types";
 
 /** Shares text through the OS share sheet (WhatsApp, email, Files…); on web, copies it. */
@@ -23,7 +23,7 @@ export async function shareText(title: string, text: string) {
 
 export function sharePriceList(project: Project, units: Unit[]) {
   const available = units.filter((u) => u.status === "available");
-  return shareText(`${project.name} — price list (USD)`, unitsToCsv(available));
+  return shareText(`${project.name} — price list (${project.currency})`, unitsToCsv(available));
 }
 
 export function sharePaymentPlans(project: Project) {
@@ -33,7 +33,7 @@ export function sharePaymentPlans(project: Project) {
     "",
     ...project.paymentPlans.map((p) => `• ${p.name}: ${planSummary(p)}`),
     "",
-    "All prices in USD.",
+    `All prices in ${project.currency}.`,
   ];
   return shareText(`${project.name} — payment plans`, lines.join("\n"));
 }
@@ -42,7 +42,7 @@ export function shareUnitSheet(project: Project, unit: Unit) {
   const lines = [
     `${project.name} — ${unit.code}`,
     `${unit.unitType} · ${unit.areaSqm} m² · ${unit.tower}, floor ${unit.floor} · ${unit.view}`,
-    `Price: ${usd(unit.priceUsd)}`,
+    `Price: ${money(unit.priceUsd, project.currency)}`,
     "",
     "Payment plans:",
     ...project.paymentPlans.map((p) => `• ${p.name}: ${planSummary(p)}`),

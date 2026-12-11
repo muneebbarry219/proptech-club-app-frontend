@@ -72,7 +72,7 @@ export default function BrokerRegisterScreen() {
       <Muted>
         {onboarding
           ? "Your account is ready. Apply to the broker network to sell projects in Property Distribution. Until LandTrack approves you, the rest of the app works as normal."
-          : "Join LandTrack's authorised broker network to sell international projects to buyers in Pakistan, priced in USD."}
+          : "Join LandTrack's authorised broker network to sell property projects to buyers in Pakistan, in USD or PKR."}
       </Muted>
       <Card style={{ gap: 12 }}>
         <Field label="Agency / company name" value={agency} onChangeText={setAgency} autoCapitalize="words" />
