@@ -62,7 +62,12 @@ export default function AdminDashboard() {
         <>
           <StatGrid>
             <Stat label="Developers / projects" value={`${state.developers.length} / ${state.projects.length}`} />
-            <Stat label="Approved brokers" value={approved.length} hint={pendingBrokers.length ? `${pendingBrokers.length} awaiting approval` : undefined} tone={pendingBrokers.length ? "amber" : undefined} />
+            <Stat
+              label="Brokers in network"
+              value={state.brokers.length}
+              hint={`${approved.length} approved${pendingBrokers.length ? ` · ${pendingBrokers.length} pending` : ""}`}
+              tone={pendingBrokers.length ? "amber" : undefined}
+            />
             <Stat label="Sales via network" value={usdCompact(pipeline[2].valueUsd + pipeline[3].valueUsd)} hint={`${pipeline[2].count + pipeline[3].count} units`} tone="blue" />
             <Stat label="Commission payable" value={usd(payable.reduce((t, c) => t + c.amountUsd, 0))} tone="green" />
           </StatGrid>
@@ -160,6 +165,27 @@ export default function AdminDashboard() {
           <AddBroker />
           <Section title={`Awaiting approval · ${pendingBrokers.length}`}>
             {pendingBrokers.length === 0 ? <Empty title="No pending applications" /> : null}
+            {pendingBrokers.length > 1 ? (
+              <Card style={{ gap: 8 }}>
+                <Muted>
+                  Members who signed up in the app as Broker / Consultant join here automatically as pending.
+                  Approving them all marks their documents as verified.
+                </Muted>
+                <Button
+                  variant="success"
+                  icon={Check}
+                  label={`Verify and approve all ${pendingBrokers.length} pending`}
+                  onPress={() =>
+                    confirmAction(
+                      "Approve all pending brokers?",
+                      `${pendingBrokers.length} brokers will be marked as verified and approved. They will only see projects you or a developer give them access to.`,
+                      "Approve all",
+                      () => void act((api) => api.approvePendingBrokers(), "Brokers approved", "Grant project access in the Access tab."),
+                    )
+                  }
+                />
+              </Card>
+            ) : null}
             {pendingBrokers.map((b) => (
               <Card key={b.id} style={{ gap: 6 }}>
                 <Row style={{ justifyContent: "space-between" }}>

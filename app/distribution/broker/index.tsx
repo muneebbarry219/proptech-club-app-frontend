@@ -41,6 +41,13 @@ export default function BrokerDashboard() {
           </Muted>
           <StatusBadge status={broker.status} />
         </Card>
+        {broker.status === "pending" || broker.status === "rejected" ? (
+          <Button
+            label={broker.status === "rejected" ? "Correct and resend application" : "Check or update my details"}
+            variant="secondary"
+            onPress={() => router.push("/distribution/broker/register" as any)}
+          />
+        ) : null}
       </DScreen>
     );
   }

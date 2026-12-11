@@ -321,13 +321,31 @@ export function createApi(apiFetch: ApiFetch, getState: () => DistributionState,
       fail(checkBrokerApplication(input));
       const me = getMe();
       if (!me) throw new Error("Please sign in first.");
-      if (me.brokerId) throw new Error("You have already applied as a broker.");
       if (me.developerIds.length) throw new Error("This account is registered as a developer, so it cannot apply as a broker.");
+      if (me.brokerId) {
+        // Brokers who signed up in the app are added automatically as pending;
+        // they complete or correct that application here.
+        const own = getState().brokers.find((b) => b.id === me.brokerId);
+        if (!own || (own.status !== "pending" && own.status !== "rejected")) {
+          throw new Error("You have already applied as a broker.");
+        }
+        await rpc("dist_update_my_broker_application", {
+          p_agency: input.agency.trim(), p_contact_name: input.contactName.trim(), p_phone: input.phone.trim(),
+          p_email: input.email.trim(), p_city: input.city, p_license_no: input.licenseNo.trim(),
+        });
+        return { ...own, agency: input.agency.trim(), status: "pending" };
+      }
       const row = await insert("dist_brokers", {
         user_id: me.userId, agency: input.agency.trim(), contact_name: input.contactName.trim(), phone: input.phone.trim(),
         email: input.email.trim(), city: input.city, license_no: input.licenseNo.trim(),
       });
       return toBroker(row);
+    },
+
+    /** Admin: verify and approve every pending broker, or only the ones listed. Returns how many. */
+    async approvePendingBrokers(brokerIds?: string[]): Promise<number> {
+      const n = await rpc<number>("dist_approve_pending_brokers", { p_broker_ids: brokerIds?.length ? brokerIds : null });
+      return Number(n) || 0;
     },
 
     async setBrokerVerification(brokerId: string, documentsVerified: boolean) {
