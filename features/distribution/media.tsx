@@ -18,6 +18,9 @@ export const MEDIA_KIND_LABEL: Record<MediaKind, string> = {
   map: "Location map",
 };
 
+/** Image source for expo-image: the built-in file, or the uploaded file's link. */
+export const srcOf = (item: ProjectMedia) => item.asset ?? { uri: item.url };
+
 export function coverOf(project: Project): ProjectMedia | undefined {
   return project.media.find((m) => m.kind === "photo");
 }
@@ -63,7 +66,7 @@ export function ProjectCover({
   return (
     <View style={[{ height, borderRadius: radius, overflow: "hidden", backgroundColor: shade(accent, 0.35) }, style]}>
       {cover ? (
-        <Image source={{ uri: cover.url }} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} cachePolicy="memory-disk" />
+        <Image source={srcOf(cover)} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} cachePolicy="memory-disk" />
       ) : (
         <LinearGradient colors={[accent, shade(accent, 0.45)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill}>
           <View style={m.skyline} pointerEvents="none">
@@ -108,7 +111,7 @@ export function MediaStrip({ items, size = 132, contain = false }: { items: Proj
         {items.map((item, i) => (
           <TouchableOpacity key={item.id} onPress={() => setOpen(i)} activeOpacity={0.85} accessibilityLabel={item.caption || `Image ${i + 1}`}>
             <View style={[m.thumb, { width: size * 1.33, height: size }, contain && m.thumbContain]}>
-              <Image source={{ uri: item.url }} style={StyleSheet.absoluteFill} contentFit={contain ? "contain" : "cover"} transition={200} cachePolicy="memory-disk" />
+              <Image source={srcOf(item)} style={StyleSheet.absoluteFill} contentFit={contain ? "contain" : "cover"} transition={200} cachePolicy="memory-disk" />
               {item.caption ? (
                 <LinearGradient colors={["rgba(8,10,28,0)", "rgba(8,10,28,0.75)"]} style={m.thumbCaptionWrap}>
                   <Text style={m.thumbCaption} numberOfLines={1}>{item.caption}</Text>
@@ -130,7 +133,7 @@ export function MediaPreview({ item, height = 240 }: { item: ProjectMedia; heigh
     <>
       <TouchableOpacity onPress={() => setOpen(true)} activeOpacity={0.9} accessibilityLabel={`Open ${item.caption || "image"}`}>
         <View style={[m.preview, { height }]}>
-          <Image source={{ uri: item.url }} style={StyleSheet.absoluteFill} contentFit="contain" transition={200} cachePolicy="memory-disk" />
+          <Image source={srcOf(item)} style={StyleSheet.absoluteFill} contentFit="contain" transition={200} cachePolicy="memory-disk" />
         </View>
       </TouchableOpacity>
       <MediaViewer items={[item]} index={open ? 0 : null} onClose={() => setOpen(false)} />
@@ -159,7 +162,7 @@ export function MediaViewer({ items, index, onClose }: { items: ProjectMedia[]; 
         >
           {items.map((item) => (
             <View key={item.id} style={{ width, height }}>
-              <Image source={{ uri: item.url }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" />
+              <Image source={srcOf(item)} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" />
             </View>
           ))}
         </ScrollView>
@@ -185,6 +188,7 @@ export function MediaManager({ project }: { project: Project }) {
   const [uploading, setUploading] = useState<MediaKind | null>(null);
   const [editing, setEditing] = useState<{ id: string; caption: string } | null>(null);
 
+  const builtIn = project.media.some((m) => m.bundled);
   const add = async (kind: MediaKind) => {
     let files;
     try {
@@ -209,6 +213,9 @@ export function MediaManager({ project }: { project: Project }) {
 
   return (
     <View style={{ gap: 14 }}>
+      {builtIn ? (
+        <Muted>These images come from the project brochure and are built into the app. Upload your own photos to replace them.</Muted>
+      ) : null}
       {(["photo", "floor_plan", "map"] as MediaKind[]).map((kind) => {
         const items = mediaOfKind(project, kind);
         return (
@@ -239,7 +246,7 @@ export function MediaManager({ project }: { project: Project }) {
                   return (
                     <View key={item.id} style={m.tile}>
                       <View style={[m.tileImage, kind !== "photo" && m.thumbContain]}>
-                        <Image source={{ uri: item.url }} style={StyleSheet.absoluteFill} contentFit={kind === "photo" ? "cover" : "contain"} cachePolicy="memory-disk" />
+                        <Image source={srcOf(item)} style={StyleSheet.absoluteFill} contentFit={kind === "photo" ? "cover" : "contain"} cachePolicy="memory-disk" />
                         {kind === "photo" && i === 0 ? <View style={m.coverBadge}><Text style={m.coverBadgeText}>Cover</Text></View> : null}
                       </View>
                       {isEditing ? (
@@ -260,7 +267,7 @@ export function MediaManager({ project }: { project: Project }) {
                       ) : (
                         <Text style={[m.tileCaption, !item.caption && { color: C.faint }]} numberOfLines={1}>{item.caption || "No caption"}</Text>
                       )}
-                      <View style={m.tileActions}>
+                      {item.bundled ? null : <View style={m.tileActions}>
                         {i > 0 ? (
                           <TouchableOpacity
                             style={m.iconBtn}
@@ -283,7 +290,7 @@ export function MediaManager({ project }: { project: Project }) {
                         >
                           <Trash2 size={15} color="#B91C1C" strokeWidth={2.2} />
                         </TouchableOpacity>
-                      </View>
+                      </View>}
                     </View>
                   );
                 })}

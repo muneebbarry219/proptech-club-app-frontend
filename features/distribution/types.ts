@@ -87,6 +87,9 @@ export interface ProjectMedia {
   /** Public link to the image. */
   url: string;
   sort: number;
+  /** Built-in image (require() id) shown until real photos are uploaded. */
+  asset?: number;
+  bundled?: boolean;
 }
 
 export interface Project {

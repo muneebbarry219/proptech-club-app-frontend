@@ -16,6 +16,7 @@ import type {
   Sale, Unit, UnitStatus,
 } from "./types";
 import { SUPABASE_URL } from "../../constants/supabase";
+import { bundledMediaFor } from "./bundledMedia";
 
 export type ApiFetch = (path: string, options?: RequestInit) => Promise<Response>;
 
@@ -110,7 +111,8 @@ const toProject = (r: any): Project => ({
   accentColor: r.accent_color, amenities: r.amenities ?? [],
   paymentPlans: [...(r.dist_payment_plans ?? [])].sort(byCreated).map(toPlan),
   collateral: [...(r.dist_collateral ?? [])].sort(byCreated).map(toCollateral),
-  media: [...(r.media ?? [])].sort(byMediaOrder).map(toMedia),
+  // Uploaded images win; until there are any, the brochure images built into the app are shown.
+  media: r.media?.length ? [...r.media].sort(byMediaOrder).map(toMedia) : bundledMediaFor(r.name ?? ""),
   createdAt: r.created_at,
 });
 const toUnit = (r: any): Unit => ({
