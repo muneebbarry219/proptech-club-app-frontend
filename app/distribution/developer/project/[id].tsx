@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Download, FileSpreadsheet, Link2, Pencil, Plus, Send, Trash2 } from "lucide-react-native";
+import { Archive, Download, FileSpreadsheet, Link2, Pencil, Plus, Send, Trash2 } from "lucide-react-native";
 import { planSummary, usd, usdCompact } from "../../../../features/distribution/format";
 import { inventorySummary, projectUnits } from "../../../../features/distribution/selectors";
 import { openCollateral, sharePaymentPlans, sharePriceList } from "../../../../features/distribution/share";
@@ -41,6 +41,11 @@ export default function DeveloperProjectScreen() {
   const shown = units.filter(
     (u) => (filter === "all" || u.status === filter) && (!query.trim() || u.code.toLowerCase().includes(query.trim().toLowerCase())),
   );
+
+  const isAdmin = state.actor?.role === "admin";
+  const unitIds = new Set(units.map((u) => u.id));
+  const hasHistory =
+    state.sales.some((s) => s.projectId === project.id) || state.reservations.some((r) => unitIds.has(r.unitId));
 
   const setStatus = (status: "active" | "draft" | "archived") =>
     act((api) => api.updateProject(project.id, { status }), status === "active" ? "Published to brokers" : undefined,
@@ -174,6 +179,49 @@ export default function DeveloperProjectScreen() {
             })}
           </Card>
         )}
+      </Section>
+
+      <Section title="Remove project">
+        <Card style={{ gap: 10 }}>
+          {project.status !== "archived" ? (
+            <>
+              <Muted>Archiving hides the project from all brokers. Its units, bookings and commissions stay on record, and you can re-activate it later.</Muted>
+              <Button
+                variant="secondary"
+                icon={Archive}
+                label="Archive project"
+                onPress={() =>
+                  confirmAction("Archive this project?", `${project.name} will be hidden from brokers.`, "Archive", () => void setStatus("archived"))
+                }
+              />
+            </>
+          ) : (
+            <Muted>This project is archived and hidden from brokers.</Muted>
+          )}
+          {isAdmin ? (
+            hasHistory ? (
+              <Muted>It can't be deleted because it has reservations or sales. Archive it instead.</Muted>
+            ) : (
+              <Button
+                variant="danger"
+                icon={Trash2}
+                label="Delete project permanently"
+                onPress={() =>
+                  confirmAction(
+                    "Delete this project?",
+                    `${project.name}, its ${summary.total} units, payment plans, material and broker access will be deleted. This can't be undone.`,
+                    "Delete",
+                    async () => {
+                      if (await act((api) => api.deleteProject(project.id), "Project deleted")) {
+                        router.replace("/distribution/admin" as any);
+                      }
+                    },
+                  )
+                }
+              />
+            )
+          ) : null}
+        </Card>
       </Section>
     </DScreen>
   );

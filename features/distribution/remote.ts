@@ -278,6 +278,30 @@ export function createApi(apiFetch: ApiFetch, getState: () => DistributionState,
       await mustChange("DELETE", `/dist_payment_plans?id=${eq(planId)}`);
     },
 
+    /**
+     * Admin: delete a project with its units, plans, material and broker access.
+     * Projects with reservations or sales keep their history and can only be archived.
+     */
+    async deleteProject(projectId: string) {
+      const state = getState();
+      const unitIds = new Set(state.units.filter((u) => u.projectId === projectId).map((u) => u.id));
+      const hasHistory =
+        state.sales.some((s) => s.projectId === projectId) || state.reservations.some((r) => unitIds.has(r.unitId));
+      if (hasHistory) {
+        throw new Error("This project has reservations or sales, so it can't be deleted. Archive it instead to hide it from brokers.");
+      }
+      try {
+        await mustChange("DELETE", `/dist_projects?id=${eq(projectId)}`);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (/foreign key|violates/i.test(msg)) {
+          throw new Error("This project has reservations or sales, so it can't be deleted. Archive it instead to hide it from brokers.");
+        }
+        if (/permission|no longer exists/i.test(msg)) throw new Error("Only LandTrack admins can delete projects.");
+        throw e;
+      }
+    },
+
     async addCollateral(projectId: string, input: Omit<Collateral, "id">) {
       if (!input.title.trim()) throw new Error("Title is required.");
       if (!/^https:\/\/\S+$/i.test(input.url.trim())) throw new Error("Enter a full link starting with https://");
