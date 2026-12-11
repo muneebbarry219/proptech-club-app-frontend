@@ -191,8 +191,17 @@ async function fetchProfile(userId: string, token: string): Promise<Profile | nu
 
   return {
     ...profile,
-    role: normalizeUserRole(profile.role),
+    role: profileCategory(profile),
   };
+}
+
+/**
+ * The exact category a member picked. profiles.role only stores five coarse
+ * values (Banker is saved as investor, Academia as tech), so the precise
+ * choice lives in profiles.category; older rows fall back to role.
+ */
+export function profileCategory(row: { category?: string | null; role?: string | null } | null | undefined): UserRole | null {
+  return normalizeUserRole(row?.category) ?? normalizeUserRole(row?.role);
 }
 
 async function fetchMembership(userId: string, token: string): Promise<Membership | null> {
@@ -474,6 +483,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  // Writes a profile row. If the database hasn't been migrated yet and doesn't
+  // know profiles.category, the write is retried without it so signup never breaks.
+  const writeProfile = async (path: string, method: "POST" | "PATCH", payload: Record<string, unknown>) => {
+    let res = await apiFetch(path, { method, body: JSON.stringify(payload) });
+    let result = await res.json().catch(() => ({}));
+    if (!res.ok && "category" in payload && /category/i.test(JSON.stringify(result))) {
+      const { category: _ignored, ...rest } = payload;
+      res = await apiFetch(path, { method, body: JSON.stringify(rest) });
+      result = await res.json().catch(() => ({}));
+    }
+    return { res, result };
+  };
+
   const createProfile = async (
     data: Omit<Profile, "id" | "is_verified" | "created_at">
   ): Promise<{ error?: string }> => {
@@ -484,20 +506,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         id: currentUser.id,
         ...data,
         role: serializeUserRole(data.role),
+        category: data.role ?? null,
         is_verified: false,
       };
-      const res = await apiFetch("/profiles", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
-      const result = await res.json();
+      const { res, result } = await writeProfile("/profiles", "POST", payload);
       if (!res.ok) {
         return { error: result[0]?.message ?? result.message ?? "Failed to create profile" };
       }
       const created = Array.isArray(result) ? result[0] : result;
       setProfile({
         ...created,
-        role: normalizeUserRole(created.role),
+        role: profileCategory(created) ?? data.role ?? null,
       });
       setMembership({ tier: "free", status: "active", expires_at: null });
       return {};
@@ -514,19 +533,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         Object.entries(data).filter(([, value]) => value !== undefined)
       );
       if ("role" in payload) {
+        payload.category = (payload.role as UserRole | null | undefined) ?? null;
         payload.role = serializeUserRole(payload.role as UserRole | null | undefined);
       }
 
-      console.log("[AuthContext] updateProfile payload:", payload);
-
-      const res = await apiFetch(`/profiles?id=eq.${currentUser.id}`, {
-        method: "PATCH",
-        body: JSON.stringify(payload),
-      });
-      const result = await res.json();
+      const { res, result } = await writeProfile(`/profiles?id=eq.${currentUser.id}`, "PATCH", payload);
       if (!res.ok) {
-        console.error("[AuthContext] updateProfile failed:", result);
-        return { error: result[0]?.message ?? "Update failed" };
+        console.error("[AuthContext] updateProfile failed:", result?.message ?? res.status);
+        return { error: result[0]?.message ?? result.message ?? "Update failed" };
       }
 
       const updated = Array.isArray(result) ? result[0] : result;
@@ -536,7 +550,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfile(prev => ({
         ...(prev ?? {}),
         ...updated,
-        role: normalizeUserRole(updated.role ?? prev?.role),
+        role: profileCategory(updated) ?? data.role ?? prev?.role ?? null,
       } as Profile));
 
       return {};

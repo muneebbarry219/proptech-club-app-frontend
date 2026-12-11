@@ -3,7 +3,7 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensio
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { Image as ExpoImage } from "expo-image";
-import { ArrowRight, Building2, CalendarDays, PenLine, Users } from "lucide-react-native";
+import { ArrowRight, Building2, CalendarDays, PenLine, UserPlus, Users } from "lucide-react-native";
 import { useAuth } from "../context/AuthContext";
 import AppShell from "../components/layout/AppShell";
 import AuthRequiredModal from "../components/modals/AuthRequiredModal";
@@ -224,6 +224,31 @@ export default function HomeScreen() {
             <View style={{ flex: 1 }}>
               <Text style={s.distributionTitle}>Property Distribution</Text>
               <Text style={s.distributionText}>Pakistan broker network</Text>
+            </View>
+            <ArrowRight size={18} color="#FFFFFF" strokeWidth={2.2} />
+          </TouchableOpacity>
+        ) : null}
+
+        {isAdmin ? (
+          <TouchableOpacity
+            onPress={() => router.push("/admin/signups" as any)}
+            activeOpacity={0.88}
+            style={s.distributionCard}
+            accessibilityRole="button"
+            accessibilityLabel="Signups: all accounts by category, with Excel export"
+          >
+            <LinearGradient
+              colors={["#312FB8", "#1B196A"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFillObject}
+            />
+            <View style={s.distributionIcon}>
+              <UserPlus size={18} color="#FFFFFF" strokeWidth={2} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.distributionTitle}>Signups</Text>
+              <Text style={s.distributionText}>All accounts by category · Excel export</Text>
             </View>
             <ArrowRight size={18} color="#FFFFFF" strokeWidth={2.2} />
           </TouchableOpacity>

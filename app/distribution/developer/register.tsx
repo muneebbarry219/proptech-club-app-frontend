@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useAuth } from "../../../context/AuthContext";
 import { useDistribution } from "../../../features/distribution/store";
+import { cityFromLocation, countryFromLocation } from "../../../features/distribution/format";
 import { pickDocument, type PickedDocument } from "../../../features/distribution/documentFile";
 import { Button, Card, DScreen, DocumentGrid, DocumentTile, Empty, Field, Muted, Strong, handled, notify } from "../../../features/distribution/ui";
 
@@ -36,21 +38,24 @@ function DocumentRow({
 export default function DeveloperRegisterScreen() {
   const router = useRouter();
   const { state, me, run, setActor, busy } = useDistribution();
+  const { user, profile } = useAuth();
+  // Opened as step 3 of signup: prefill from the new profile and return to home afterwards.
+  const onboarding = useLocalSearchParams<{ onboarding?: string }>().onboarding === "1";
 
   // An application this user already sent (pending or rejected) is edited, not duplicated.
   const existing = state.developers.find((d) => d.createdBy === me?.userId);
   const kyc = existing ? state.developerKyc.find((k) => k.developerId === existing.id) : undefined;
   const linkedElsewhere = !existing && (me?.developerIds.length ?? 0) > 0;
 
-  const [name, setName] = useState(existing?.name ?? "");
-  const [country, setCountry] = useState(existing?.country ?? "");
-  const [city, setCity] = useState(existing?.city ?? "");
+  const [name, setName] = useState(existing?.name ?? profile?.company ?? "");
+  const [country, setCountry] = useState(existing?.country ?? countryFromLocation(profile?.location));
+  const [city, setCity] = useState(existing?.city ?? cityFromLocation(profile?.location));
   const [tagline, setTagline] = useState(existing?.tagline ?? "");
   const [website, setWebsite] = useState(existing?.website ?? "");
-  const [contactName, setContactName] = useState(kyc?.contactName ?? "");
+  const [contactName, setContactName] = useState(kyc?.contactName ?? profile?.full_name ?? "");
   const [designation, setDesignation] = useState(kyc?.designation ?? "");
-  const [phone, setPhone] = useState(kyc?.phone ?? "");
-  const [email, setEmail] = useState(kyc?.email ?? "");
+  const [phone, setPhone] = useState(kyc?.phone ?? profile?.whatsapp ?? "");
+  const [email, setEmail] = useState(kyc?.email ?? user?.email ?? "");
   const [licenseNo, setLicenseNo] = useState(kyc?.licenseNo ?? "");
   const [address, setAddress] = useState(kyc?.address ?? "");
   const [ntnFile, setNtnFile] = useState<PickedDocument | null>(null);
@@ -87,15 +92,20 @@ export default function DeveloperRegisterScreen() {
     );
     if (handled(result, existing ? "Application updated" : "Application submitted", "LandTrack will verify your company documents. You can list projects once your company is approved.") && result.ok) {
       setActor({ role: "developer", developerId: result.value });
-      router.replace("/distribution/developer" as any);
+      router.replace((onboarding ? "/home" : "/distribution/developer") as any);
     }
   };
 
   return (
-    <DScreen eyebrow="Developer network" title={existing ? "Update your application" : "Register your company"}>
+    <DScreen
+      eyebrow={onboarding ? "Step 3 of 3 · Verification" : "Developer network"}
+      title={existing ? "Update your application" : "Register your company"}
+      onBack={onboarding ? () => router.replace("/home" as any) : undefined}
+    >
       <Muted>
-        List your projects with LandTrack's authorised broker network in Pakistan. Your company is reviewed by LandTrack
-        before projects go live.
+        {onboarding
+          ? "Your account is ready. Verify your company to list projects in Property Distribution. Until LandTrack approves it, the rest of the app works as normal."
+          : "List your projects with LandTrack's authorised broker network in Pakistan. Your company is reviewed by LandTrack before projects go live."}
       </Muted>
       {existing?.status === "rejected" && kyc?.reviewNote ? (
         <Card style={{ gap: 4, borderColor: "#FCA5A5", borderWidth: 1 }}>
@@ -137,6 +147,16 @@ export default function DeveloperRegisterScreen() {
         onPress={submit}
         disabled={busy}
       />
+      {onboarding ? (
+        <Button
+          label="Do this later"
+          variant="ghost"
+          onPress={() => {
+            notify("Verification skipped for now", "Finish it any time from Property Distribution on the home screen.");
+            router.replace("/home" as any);
+          }}
+        />
+      ) : null}
     </DScreen>
   );
 }

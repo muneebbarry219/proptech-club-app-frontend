@@ -197,6 +197,7 @@ All database changes are SQL files in `supabase/migrations/`, named `YYYYMMDDHHM
 | `20261211000000_one_role_per_account` | Triggers that stop a user holding both developer and broker roles |
 | `20261212000000_remove_applications` | Admin removal of pending or rejected applications |
 | `20261213000000_developer_documents` | NTN / CNIC file paths, the `dist-kyc` storage bucket and its policies |
+| `20261214000000_signup_category_and_report` | `profiles.category` (the exact signup category) and `admin_signup_report()` for the admin Signups screen |
 
 **Setting up a new Supabase project.** Run the migrations in order in the SQL editor, or use `supabase db push` with the Supabase CLI. For a database that already has the distribution platform migration, `supabase/manual/developer_setup_all_in_one.sql` applies the four later migrations in one transaction. It is safe to run more than once.
 

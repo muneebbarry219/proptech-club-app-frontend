@@ -260,6 +260,8 @@ function CompleteSignupFlow({
   const [role, setRole] = useState<UserRole | null>(null);
   const [lookingFor, setLookingFor] = useState<string[]>([]);
   const [location, setLocation] = useState<UserLocation>("karachi");
+  const needsVerification = role === "real_estate_developer" || role === "broker_consultant";
+  const totalSteps = needsVerification ? 3 : 2;
 
   useEffect(() => {
     let active = true;
@@ -362,6 +364,15 @@ function CompleteSignupFlow({
     }
 
     await clearPendingSignupDraft();
+    // Developers and brokers verify for Property Distribution straight away (step 3).
+    if (needsVerification) {
+      router.replace(
+        (role === "real_estate_developer"
+          ? "/distribution/developer/register?onboarding=1"
+          : "/distribution/broker/register?onboarding=1") as any,
+      );
+      return;
+    }
     router.replace("/home");
   };
 
@@ -377,9 +388,9 @@ function CompleteSignupFlow({
   const flowSubtitle = existingUser
     ? "Complete the two required steps below before continuing."
     : "Complete these required steps below to create your account.";
-  const submitLabel = existingUser ? "Complete Profile" : "Create Account";
+  const submitLabel = needsVerification ? "Continue to verification" : existingUser ? "Complete Profile" : "Create Account";
   const stepTitle = step === 1 ? "Personal Details" : "Professional Details";
-  const stepSubtitle = step === 1 ? "Step 1 of 2" : "Step 2 of 2";
+  const stepSubtitle = `Step ${step} of ${totalSteps}${needsVerification ? " · verification is step 3" : ""}`;
   const signupSummary = draft
     ? [draft.fullName, draft.email, draft.whatsapp].filter(Boolean)
     : [];
@@ -417,6 +428,7 @@ function CompleteSignupFlow({
               <View style={s.stepProgressRow}>
                 <View style={[s.stepLine, s.stepLineActive]} />
                 <View style={[s.stepLine, step === 2 && s.stepLineActive]} />
+                {needsVerification ? <View style={s.stepLine} /> : null}
               </View>
               <Text style={s.stepProgressCaption}>{stepSubtitle}</Text>
             </View>

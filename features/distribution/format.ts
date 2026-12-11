@@ -10,6 +10,20 @@ export const LEAD_PROTECTION_DAYS = 90;
  */
 export const INDICATIVE_PKR_PER_USD = 280;
 
+/** City picked on the signup profile, used to prefill verification forms. */
+export function cityFromLocation(location?: string | null): string {
+  const map: Record<string, string> = { karachi: "Karachi", lahore: "Lahore", islamabad: "Islamabad" };
+  return location ? map[location] ?? "" : "";
+}
+
+/** Country implied by the signup location. */
+export function countryFromLocation(location?: string | null): string {
+  if (location === "uae") return "United Arab Emirates";
+  if (location === "ksa") return "Saudi Arabia";
+  if (location === "karachi" || location === "lahore" || location === "islamabad") return "Pakistan";
+  return "";
+}
+
 function groupThousands(value: number) {
   const [whole, fraction] = Math.abs(value).toFixed(0).split(".");
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");

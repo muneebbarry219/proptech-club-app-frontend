@@ -1,17 +1,24 @@
 import { useState } from "react";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useAuth } from "../../../context/AuthContext";
 import { useDistribution } from "../../../features/distribution/store";
+import { cityFromLocation } from "../../../features/distribution/format";
 import { PK_CITIES, type PkCity } from "../../../features/distribution/types";
-import { Button, Card, Chips, DScreen, Empty, Field, Muted, handled } from "../../../features/distribution/ui";
+import { Button, Card, Chips, DScreen, Empty, Field, Muted, handled, notify } from "../../../features/distribution/ui";
 
 export default function BrokerRegisterScreen() {
   const router = useRouter();
   const { me, state, run, setActor, busy } = useDistribution();
-  const [agency, setAgency] = useState("");
-  const [contactName, setContactName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [city, setCity] = useState<PkCity>("Karachi");
+  const { user, profile } = useAuth();
+  // Opened as step 3 of signup: prefill from the new profile and return to home afterwards.
+  const onboarding = useLocalSearchParams<{ onboarding?: string }>().onboarding === "1";
+  const signupCity = cityFromLocation(profile?.location);
+
+  const [agency, setAgency] = useState(profile?.company ?? "");
+  const [contactName, setContactName] = useState(profile?.full_name ?? "");
+  const [phone, setPhone] = useState(profile?.whatsapp ?? "");
+  const [email, setEmail] = useState(user?.email ?? "");
+  const [city, setCity] = useState<PkCity>((PK_CITIES as string[]).includes(signupCity) ? (signupCity as PkCity) : "Karachi");
   const [licenseNo, setLicenseNo] = useState("");
 
   // One role per account: a developer account cannot also be a broker.
@@ -38,13 +45,21 @@ export default function BrokerRegisterScreen() {
     const result = await run((api) => api.registerBroker({ agency, contactName, phone, email, city, licenseNo }));
     if (handled(result, "Application submitted", "LandTrack will verify your documents and approve your account.") && result.ok) {
       setActor({ role: "broker", brokerId: result.value.id });
-      router.replace("/distribution/broker" as any);
+      router.replace((onboarding ? "/home" : "/distribution/broker") as any);
     }
   };
 
   return (
-    <DScreen eyebrow="Broker network · Pakistan" title="Broker registration">
-      <Muted>Join LandTrack's authorised broker network to sell international projects to buyers in Pakistan, priced in USD.</Muted>
+    <DScreen
+      eyebrow={onboarding ? "Step 3 of 3 · Verification" : "Broker network · Pakistan"}
+      title="Broker registration"
+      onBack={onboarding ? () => router.replace("/home" as any) : undefined}
+    >
+      <Muted>
+        {onboarding
+          ? "Your account is ready. Apply to the broker network to sell projects in Property Distribution. Until LandTrack approves you, the rest of the app works as normal."
+          : "Join LandTrack's authorised broker network to sell international projects to buyers in Pakistan, priced in USD."}
+      </Muted>
       <Card style={{ gap: 12 }}>
         <Field label="Agency / company name" value={agency} onChangeText={setAgency} autoCapitalize="words" />
         <Field label="Contact person" value={contactName} onChangeText={setContactName} autoCapitalize="words" />
@@ -56,6 +71,16 @@ export default function BrokerRegisterScreen() {
       </Card>
       <Muted>LandTrack will contact you to collect your agency registration and CNIC copies before approving the account.</Muted>
       <Button label={busy ? "Submitting…" : "Submit application"} onPress={submit} disabled={busy} />
+      {onboarding ? (
+        <Button
+          label="Do this later"
+          variant="ghost"
+          onPress={() => {
+            notify("Verification skipped for now", "Finish it any time from Property Distribution on the home screen.");
+            router.replace("/home" as any);
+          }}
+        />
+      ) : null}
     </DScreen>
   );
 }
