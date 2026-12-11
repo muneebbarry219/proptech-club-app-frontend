@@ -75,6 +75,20 @@ export interface Collateral {
 /** Currency a project's prices, sales and commissions are in. */
 export type Currency = "USD" | "PKR";
 
+export type MediaKind = "photo" | "floor_plan" | "map";
+
+/** A project image in the public "dist-media" bucket. */
+export interface ProjectMedia {
+  id: string;
+  kind: MediaKind;
+  caption: string;
+  /** Storage path, projects/<project id>/<file>. */
+  path: string;
+  /** Public link to the image. */
+  url: string;
+  sort: number;
+}
+
 export interface Project {
   id: string;
   developerId: string;
@@ -93,6 +107,8 @@ export interface Project {
   amenities: string[];
   paymentPlans: PaymentPlan[];
   collateral: Collateral[];
+  /** Photos, floor plans and maps in display order; the first photo is the cover. */
+  media: ProjectMedia[];
   createdAt: string;
 }
 

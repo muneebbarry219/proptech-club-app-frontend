@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { FileText, Link2, Table2 } from "lucide-react-native";
-import { money, planSummary } from "../../../features/distribution/format";
+import { CheckCircle2, FileText, Link2, MapPin, Table2 } from "lucide-react-native";
+import { money, moneyCompact, planSummary } from "../../../features/distribution/format";
+import { CoverPill, MediaStrip, ProjectCover, mediaOfKind } from "../../../features/distribution/media";
 import { brokerUnits, inventorySummary } from "../../../features/distribution/selectors";
 import { openCollateral, sharePaymentPlans, sharePriceList } from "../../../features/distribution/share";
 import { useDistribution } from "../../../features/distribution/store";
@@ -33,18 +34,63 @@ export default function BrokerProjectScreen() {
   const summary = inventorySummary(units);
   const types = Array.from(new Set(units.map((u) => u.unitType)));
   const shown = units.filter((u) => (type === "all" || u.unitType === type) && (!onlyAvailable || u.status === "available"));
+  const availablePrices = units.filter((u) => u.status === "available").map((u) => u.priceUsd);
+  const fromPrice = availablePrices.length ? Math.min(...availablePrices) : null;
+  const photos = mediaOfKind(project, "photo");
+  const plans = mediaOfKind(project, "floor_plan");
+  const maps = mediaOfKind(project, "map");
 
   return (
     <DScreen eyebrow={developer?.name} title={project.name} subtitle={`${project.district}, ${project.city}, ${project.country}`} backTo="/distribution/broker">
-      <Card style={{ backgroundColor: project.accentColor, gap: 6 }}>
-        <Text style={styles.heroText}>{project.description}</Text>
-        <Text style={styles.heroMeta}>Handover {project.handover} · Your commission {project.commissionRate}% · Prices in {project.currency}</Text>
+      <ProjectCover project={project} height={260} radius={22}>
+        <Row style={{ gap: 6, flexWrap: "wrap" }}>
+          {developer ? <CoverPill>{developer.name}</CoverPill> : null}
+          <CoverPill>Handover {project.handover || "TBC"}</CoverPill>
+        </Row>
+        <Text style={styles.heroTitle} numberOfLines={2}>{project.name}</Text>
+        <Row style={{ gap: 5 }}>
+          <MapPin size={13} color="rgba(255,255,255,0.85)" strokeWidth={2.2} />
+          <Text style={styles.heroPlace} numberOfLines={1}>{[project.district, project.city].filter(Boolean).join(", ")}</Text>
+        </Row>
+      </ProjectCover>
+
+      <Card style={styles.facts}>
+        <Fact label="Starting from" value={fromPrice !== null ? moneyCompact(fromPrice, project.currency) : "—"} />
+        <View style={styles.factDivider} />
+        <Fact label="Available" value={`${summary.byStatus.available} units`} />
+        <View style={styles.factDivider} />
+        <Fact label="Your commission" value={`${project.commissionRate}%`} accent />
       </Card>
 
+      {photos.length ? (
+        <Section title="Gallery">
+          <MediaStrip items={photos} size={130} />
+        </Section>
+      ) : null}
+
+      {project.description ? (
+        <Section title="About the project">
+          <Card><Text style={styles.about}>{project.description}</Text></Card>
+        </Section>
+      ) : null}
+
       {project.amenities.length ? (
-        <View style={styles.tags}>
-          {project.amenities.map((a) => <Text key={a} style={styles.tag}>{a}</Text>)}
-        </View>
+        <Section title="Amenities">
+          <View style={styles.tags}>
+            {project.amenities.map((a) => (
+              <View key={a} style={styles.tag}>
+                <CheckCircle2 size={13} color={C.primary} strokeWidth={2.2} />
+                <Text style={styles.tagText}>{a}</Text>
+              </View>
+            ))}
+          </View>
+        </Section>
+      ) : null}
+
+      {plans.length || maps.length ? (
+        <Section title="Floor plans & location">
+          <MediaStrip items={[...plans, ...maps]} size={150} contain />
+        </Section>
       ) : null}
 
       <Section title="Payment plans">
@@ -96,6 +142,15 @@ export default function BrokerProjectScreen() {
   );
 }
 
+function Fact({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+  return (
+    <View style={styles.fact}>
+      <Text style={styles.factLabel}>{label}</Text>
+      <Text style={[styles.factValue, accent && { color: "#15803D" }]} numberOfLines={1}>{value}</Text>
+    </View>
+  );
+}
+
 function Collateral({ icon: Icon, title, onPress }: { icon: typeof Link2; title: string; onPress: () => void }) {
   return (
     <TouchableOpacity onPress={onPress} style={styles.colRow} activeOpacity={0.7}>
@@ -107,10 +162,20 @@ function Collateral({ icon: Icon, title, onPress }: { icon: typeof Link2; title:
 }
 
 const styles = StyleSheet.create({
-  heroText: { color: "#fff", fontSize: 13, lineHeight: 19 },
-  heroMeta: { color: "rgba(255,255,255,0.8)", fontSize: 11, fontWeight: "600" },
-  tags: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  tag: { fontSize: 11, color: C.primary, backgroundColor: C.primarySoft, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999 },
+  heroTitle: { color: "#fff", fontSize: 26, fontWeight: "800", letterSpacing: -0.4 },
+  heroPlace: { color: "rgba(255,255,255,0.88)", fontSize: 13, fontWeight: "500", flexShrink: 1 },
+  facts: { flexDirection: "row", alignItems: "center", paddingVertical: 14, marginTop: -2 },
+  fact: { flex: 1, alignItems: "center", gap: 3, paddingHorizontal: 4 },
+  factDivider: { width: 0.5, alignSelf: "stretch", backgroundColor: C.border },
+  factLabel: { fontSize: 11, color: C.muted, fontWeight: "600" },
+  factValue: { fontSize: 15, color: C.text, fontWeight: "800" },
+  about: { fontSize: 13, lineHeight: 20, color: "#3A3F58" },
+  tags: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  tag: {
+    flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#fff", paddingHorizontal: 10, paddingVertical: 7,
+    borderRadius: 12, borderWidth: 0.5, borderColor: C.border,
+  },
+  tagText: { fontSize: 12, color: C.text, fontWeight: "600" },
   planText: { fontSize: 12, color: C.text, fontWeight: "500", flexShrink: 1, textAlign: "right" },
   colRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, borderBottomWidth: 0.5, borderBottomColor: C.border },
   download: { fontSize: 12, color: C.primary, fontWeight: "600" },

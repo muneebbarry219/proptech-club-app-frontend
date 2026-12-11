@@ -12,8 +12,10 @@ import {
 } from "./logic";
 import type {
   ActivityEntry, Broker, BrokerStatus, Collateral, CollateralKind, Commission, Developer, DeveloperKyc, DeveloperMember,
-  DeveloperStatus, DistributionState, Lead, LeadStatus, PaymentPlan, Project, ProjectAccess, Reservation, Sale, Unit, UnitStatus,
+  DeveloperStatus, DistributionState, Lead, LeadStatus, MediaKind, PaymentPlan, Project, ProjectAccess, ProjectMedia, Reservation,
+  Sale, Unit, UnitStatus,
 } from "./types";
+import { SUPABASE_URL } from "../../constants/supabase";
 
 export type ApiFetch = (path: string, options?: RequestInit) => Promise<Response>;
 
@@ -87,6 +89,20 @@ const toPlan = (r: any): PaymentPlan => ({
 const toCollateral = (r: any): Collateral => ({ id: r.id, title: r.title, kind: r.kind as CollateralKind, url: r.url });
 const byCreated = (a: any, b: any) => String(a.created_at).localeCompare(String(b.created_at));
 
+export const MEDIA_BUCKET = "dist-media";
+/** Public link to an image in the project media bucket. */
+export const mediaUrl = (path: string) =>
+  `${SUPABASE_URL}/storage/v1/object/public/${MEDIA_BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`;
+const toMedia = (r: any): ProjectMedia => ({
+  id: r.id, kind: r.kind as MediaKind, caption: r.caption ?? "", path: r.path, url: mediaUrl(r.path), sort: num(r.sort),
+});
+/** "03-Tower_A.jpg" → "Tower A". Camera names like "IMG_2041" give an empty caption. */
+export function captionFromFileName(name: string) {
+  const base = name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").replace(/^\s*\d+\s+/, "").replace(/\s+/g, " ").trim();
+  return /^(img|dsc|image|photo|screenshot|whatsapp image)\b/i.test(base) || /^\d+$/.test(base) ? "" : base;
+}
+const byMediaOrder = (a: any, b: any) => num(a.sort) - num(b.sort) || byCreated(a, b);
+
 const toProject = (r: any): Project => ({
   id: r.id, developerId: r.developer_id, name: r.name, city: r.city, country: r.country, district: r.district,
   description: r.description, handover: r.handover, commissionRate: num(r.commission_rate), status: r.status,
@@ -94,6 +110,7 @@ const toProject = (r: any): Project => ({
   accentColor: r.accent_color, amenities: r.amenities ?? [],
   paymentPlans: [...(r.dist_payment_plans ?? [])].sort(byCreated).map(toPlan),
   collateral: [...(r.dist_collateral ?? [])].sort(byCreated).map(toCollateral),
+  media: [...(r.media ?? [])].sort(byMediaOrder).map(toMedia),
   createdAt: r.created_at,
 });
 const toUnit = (r: any): Unit => ({
@@ -140,7 +157,7 @@ export async function loadState(apiFetch: ApiFetch, userId: string): Promise<{ d
   // Release expired 72h holds first so everyone sees current availability.
   await call(apiFetch, "/rpc/dist_expire_holds", { method: "POST", body: "{}" });
 
-  const [admins, members, developers, kyc, projects, units, brokers, access, leads, reservations, sales, commissions, activity] =
+  const [admins, members, developers, kyc, projects, units, brokers, access, leads, reservations, sales, commissions, activity, media] =
     await Promise.all([
       call<any[]>(apiFetch, "/dist_admins?select=user_id"),
       call<any[]>(apiFetch, "/dist_developer_members?select=developer_id,user_id"),
@@ -156,7 +173,11 @@ export async function loadState(apiFetch: ApiFetch, userId: string): Promise<{ d
       fetchAll<any>(apiFetch, "/dist_sales?select=*&order=booked_at.desc"),
       fetchAll<any>(apiFetch, "/dist_commissions?select=*"),
       call<any[]>(apiFetch, "/dist_activity?select=*&order=at.desc&limit=50"),
+      // Optional until the project media migration has been run.
+      fetchAll<any>(apiFetch, "/dist_project_media?select=*").catch(() => [] as any[]),
     ]);
+  const mediaByProject = new Map<string, any[]>();
+  for (const m of media) mediaByProject.set(m.project_id, [...(mediaByProject.get(m.project_id) ?? []), m]);
 
   const memberRows: DeveloperMember[] = members.map((m) => ({ developerId: m.developer_id, userId: m.user_id }));
   const brokerRows = brokers.map(toBroker);
@@ -185,7 +206,7 @@ export async function loadState(apiFetch: ApiFetch, userId: string): Promise<{ d
       developers: developers.map(toDeveloper),
       members: memberRows,
       developerKyc: kyc.map(toKyc),
-      projects: projects.map(toProject),
+      projects: projects.map((p: any) => toProject({ ...p, media: mediaByProject.get(p.id) ?? [] })),
       units: units.map(toUnit),
       brokers: brokerRows,
       access: access.map((a: any): ProjectAccess => ({ projectId: a.project_id, brokerId: a.broker_id, grantedAt: a.granted_at })),
@@ -328,6 +349,58 @@ export function createApi(apiFetch: ApiFetch, getState: () => DistributionState,
 
     async removeCollateral(_projectId: string, collateralId: string) {
       await mustChange("DELETE", `/dist_collateral?id=${eq(collateralId)}`);
+    },
+
+    // Project media (photos, floor plans, maps)
+    /** Uploads images in order; each caption defaults to its file name. Returns how many were added. */
+    async addProjectMedia(projectId: string, kind: MediaKind, files: UploadFile[]) {
+      if (!storageUrl) throw new Error("Photo storage is not configured.");
+      if (!files.length) return 0;
+      const existing = getState().projects.find((p) => p.id === projectId)?.media.filter((m) => m.kind === kind) ?? [];
+      let sort = existing.reduce((max, m) => Math.max(max, m.sort), 0);
+      let added = 0;
+      for (const file of files) {
+        const ext = (file.name.split(".").pop() ?? "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+        const path = `projects/${projectId}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        try {
+          await call(apiFetch, `${storageUrl}/object/${MEDIA_BUCKET}/${encodePath(path)}`, {
+            method: "POST",
+            body: file.bytes as unknown as BodyInit,
+            headers: { "Content-Type": file.mimeType, "x-upsert": "false" },
+          });
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          if (/not set up|bucket/i.test(msg)) throw new Error("Photo upload is not set up yet. Run the project media SQL in Supabase.");
+          throw new Error(added ? `${added} uploaded, then: ${msg}` : msg);
+        }
+        sort += 10;
+        await insert("dist_project_media", { project_id: projectId, kind, caption: captionFromFileName(file.name), path, sort });
+        added += 1;
+      }
+      return added;
+    },
+
+    async updateProjectMedia(mediaId: string, patch: { caption?: string; kind?: MediaKind }) {
+      const row: Record<string, unknown> = {};
+      if (patch.caption !== undefined) row.caption = patch.caption.trim();
+      if (patch.kind !== undefined) row.kind = patch.kind;
+      await mustChange("PATCH", `/dist_project_media?id=${eq(mediaId)}`, row);
+    },
+
+    /** Moves an image to the front of its group; for a photo this makes it the cover. */
+    async moveProjectMediaFirst(projectId: string, mediaId: string) {
+      const project = getState().projects.find((p) => p.id === projectId);
+      const item = project?.media.find((m) => m.id === mediaId);
+      if (!project || !item) throw new Error("Image not found.");
+      const first = Math.min(...project.media.filter((m) => m.kind === item.kind).map((m) => m.sort));
+      await mustChange("PATCH", `/dist_project_media?id=${eq(mediaId)}`, { sort: first - 10 });
+    },
+
+    async removeProjectMedia(mediaId: string) {
+      const rows = await mustChange("DELETE", `/dist_project_media?id=${eq(mediaId)}`);
+      const path = rows[0]?.path as string | undefined;
+      // The listing is what the app shows; a leftover file is harmless, so a failed file delete is ignored.
+      if (path && storageUrl) await call(apiFetch, `${storageUrl}/object/${MEDIA_BUCKET}/${encodePath(path)}`, { method: "DELETE" }).catch(() => null);
     },
 
     // Inventory

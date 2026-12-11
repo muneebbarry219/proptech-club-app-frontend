@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { CalendarClock, Save, Send, Share2, UserPlus } from "lucide-react-native";
 import { money, paymentSchedule, pkrIndicative, relativeTime, shortDate, usd } from "../../../features/distribution/format";
 import { brokerCanSeeUnit } from "../../../features/distribution/logic";
+import { MediaPreview, ProjectCover, floorPlanFor } from "../../../features/distribution/media";
 import { shareUnitSheet } from "../../../features/distribution/share";
 import { useDistribution } from "../../../features/distribution/store";
 import { UNIT_STATUSES, type UnitStatus } from "../../../features/distribution/types";
@@ -74,8 +75,8 @@ export default function UnitScreen() {
 
   return (
     <DScreen eyebrow={project.name} title={unit.code} subtitle={`${unit.unitType} · ${unit.tower}`} right={<StatusBadge status={unit.status} />}>
-      <Card style={{ backgroundColor: project.accentColor }}>
-        <Text style={styles.priceLabel}>List price</Text>
+      <ProjectCover project={project} height={210} radius={20}>
+        <Text style={styles.priceLabel}>{project.name} · List price</Text>
         <Text style={styles.price}>{money(unit.priceUsd, project.currency)}</Text>
         {project.currency === "USD" ? <Text style={styles.pkr}>{pkrIndicative(unit.priceUsd)} (indicative)</Text> : null}
         <Text style={styles.perSqm}>
@@ -85,7 +86,7 @@ export default function UnitScreen() {
               : `${usd(unit.priceUsd / unit.areaSqm)} / m²`
             : ""}
         </Text>
-      </Card>
+      </ProjectCover>
 
       {unit.status === "blocked" && unit.holdExpiresAt ? (
         <Card style={styles.notice}>
@@ -105,7 +106,17 @@ export default function UnitScreen() {
       </Card>
 
       <Section title="Floor plan">
-        <FloorPlan bedrooms={unit.bedrooms} areaSqm={unit.areaSqm} accent={project.accentColor} />
+        {(() => {
+          const plan = floorPlanFor(project, unit);
+          return plan ? (
+            <View style={{ gap: 6 }}>
+              <MediaPreview item={plan} height={260} />
+              <Muted>{plan.caption ? `${plan.caption} · ` : ""}Tap to zoom</Muted>
+            </View>
+          ) : (
+            <FloorPlan bedrooms={unit.bedrooms} areaSqm={unit.areaSqm} accent={project.accentColor} />
+          );
+        })()}
       </Section>
 
       <Section title="Payment plan">

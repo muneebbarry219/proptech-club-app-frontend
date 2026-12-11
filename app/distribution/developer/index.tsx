@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Check, FileCheck2, Plug, Plus, X } from "lucide-react-native";
 import { money, moneyCompact, relativeTime, shortDate, toUsd, usdCompact } from "../../../features/distribution/format";
+import { ProjectCover } from "../../../features/distribution/media";
 import {
   brokerPerformance, currencyOf, developerProjects, inventorySummary, pendingReservations, projectUnits, salesPipeline,
 } from "../../../features/distribution/selectors";
@@ -177,7 +178,8 @@ export default function DeveloperDashboard() {
           const ps = inventorySummary(projectUnits(state, p.id));
           const brokers = state.access.filter((a) => a.projectId === p.id).length;
           return (
-            <Card key={p.id} onPress={() => router.push(`/distribution/developer/project/${p.id}` as any)}>
+            <Card key={p.id} style={styles.bannerCard} onPress={() => router.push(`/distribution/developer/project/${p.id}` as any)}>
+              <ProjectCover project={p} height={120} radius={0} fade={false} style={styles.banner} />
               <Row style={{ justifyContent: "space-between", marginBottom: 2 }}>
                 <Strong style={{ flex: 1 }}>{p.name}</Strong>
                 <StatusBadge status={p.status} />
@@ -238,6 +240,8 @@ export default function DeveloperDashboard() {
 }
 
 const styles = StyleSheet.create({
+  bannerCard: { overflow: "hidden" },
+  banner: { marginTop: -14, marginHorizontal: -14, marginBottom: 12 },
   meta: { backgroundColor: "#F8F8FC", borderRadius: 12, padding: 10, marginVertical: 10, gap: 3 },
   metaText: { fontSize: 12, color: C.text },
   hold: { fontSize: 11, color: "#B45309", fontWeight: "600", marginTop: 2 },

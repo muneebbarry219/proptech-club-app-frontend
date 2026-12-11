@@ -3,6 +3,7 @@ import { StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "rea
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Archive, Download, FileSpreadsheet, Link2, Pencil, Plus, Send, Trash2 } from "lucide-react-native";
 import { money, moneyCompact, planSummary } from "../../../../features/distribution/format";
+import { CoverPill, MediaManager, ProjectCover, coverOf } from "../../../../features/distribution/media";
 import { inventorySummary, projectUnits } from "../../../../features/distribution/selectors";
 import { openCollateral, sharePaymentPlans, sharePriceList } from "../../../../features/distribution/share";
 import { useDistribution } from "../../../../features/distribution/store";
@@ -59,6 +60,15 @@ export default function DeveloperProjectScreen() {
       backTo="/distribution/developer"
       right={<StatusBadge status={project.status} />}
     >
+      <ProjectCover project={project} height={200} radius={20}>
+        <Row style={{ gap: 6, flexWrap: "wrap" }}>
+          <CoverPill>{project.currency} · Handover {project.handover || "TBC"}</CoverPill>
+          {!coverOf(project) ? <CoverPill tone="light">Add photos below</CoverPill> : null}
+        </Row>
+        <Text style={styles.heroTitle} numberOfLines={1}>{project.name}</Text>
+        <Text style={styles.heroPlace} numberOfLines={1}>{[project.district, project.city, project.country].filter(Boolean).join(", ")}</Text>
+      </ProjectCover>
+
       <StatGrid>
         <Stat label="Units" value={summary.total} />
         <Stat label="Available value" value={moneyCompact(summary.availableValueUsd, project.currency)} tone="green" hint={`${summary.byStatus.available} units`} />
@@ -82,6 +92,12 @@ export default function DeveloperProjectScreen() {
       ) : (
         <Button variant="secondary" label="Re-activate project" onPress={() => setStatus("active")} />
       )}
+
+      <Section title="Photos & floor plans">
+        <Card>
+          <MediaManager project={project} />
+        </Card>
+      </Section>
 
       <Section title="Payment plans" action={<Button small variant="ghost" icon={Plus} label="Add" onPress={() => setPlanOpen((v) => !v)} />}>
         {planOpen ? <PlanForm onSave={async (plan) => { if (await act((api) => api.savePaymentPlan(project.id, plan))) setPlanOpen(false); }} /> : null}
@@ -302,6 +318,8 @@ function CollateralForm({ onSave }: { onSave: (item: { title: string; kind: Coll
 }
 
 const styles = StyleSheet.create({
+  heroTitle: { color: "#fff", fontSize: 22, fontWeight: "800", letterSpacing: -0.3 },
+  heroPlace: { color: "rgba(255,255,255,0.88)", fontSize: 12, fontWeight: "500" },
   notice: { backgroundColor: "#FFFBEB", borderColor: "#FDE68A" },
   listRow: { paddingVertical: 9, borderBottomWidth: 0.5, borderBottomColor: C.border },
   rowTitle: { fontSize: 13, color: C.text, fontWeight: "600" },

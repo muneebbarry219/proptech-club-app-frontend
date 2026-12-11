@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { Archive, Ban, Building2, Check, Link2, Plus, RotateCcw, Trash2, UserPlus, Wallet, X } from "lucide-react-native";
 import { normalizeUserRole, useAuth } from "../../../context/AuthContext";
 import { money, shortDate, toUsd, usd, usdCompact } from "../../../features/distribution/format";
+import { ProjectCover } from "../../../features/distribution/media";
 import {
   brokerPerformance, cityReport, currencyOf, inventorySummary, projectUnits, salesPipeline,
 } from "../../../features/distribution/selectors";
@@ -152,7 +153,8 @@ export default function AdminDashboard() {
               const hasHistory =
                 state.sales.some((s) => s.projectId === p.id) || state.reservations.some((r) => unitIds.has(r.unitId));
               return (
-                <Card key={p.id} onPress={() => router.push(`/distribution/developer/project/${p.id}` as any)}>
+                <Card key={p.id} style={styles.bannerCard} onPress={() => router.push(`/distribution/developer/project/${p.id}` as any)}>
+                  <ProjectCover project={p} height={96} radius={0} fade={false} style={styles.banner} />
                   <Row style={{ justifyContent: "space-between", marginBottom: 4 }}>
                     <Strong style={{ flex: 1 }}>{p.name}</Strong>
                     <StatusBadge status={p.status} />
@@ -832,6 +834,8 @@ function DeveloperMembers({ developerId }: { developerId: string }) {
 }
 
 const styles = StyleSheet.create({
+  bannerCard: { overflow: "hidden" },
+  banner: { marginTop: -14, marginHorizontal: -14, marginBottom: 12 },
   iconBtn: { marginLeft: 10, width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center" },
   search: {
     backgroundColor: "#fff", borderRadius: 12, borderWidth: 1, borderColor: "rgba(49,47,184,0.16)",
