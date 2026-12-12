@@ -11,6 +11,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from "../constants/supabase";
 import { getArticleCoverUrl } from "../utils/getArticleCoverUrl";
 
 const HERO_IMAGE = "https://images.unsplash.com/photo-1571917687771-094c2a557ed4?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080";
+const DISTRIBUTION_IMAGE = require("../assets/distribution/projects/grove-residency/photo-tower-aerial.jpg");
 const ADMIN_USER_ID = "59a93ce0-0570-4f71-897a-162b72decf7e";
 
 interface ArticleInsight {
@@ -212,10 +213,11 @@ export default function HomeScreen() {
             activeOpacity={0.88}
             style={s.distributionCard}
           >
+            <ExpoImage source={DISTRIBUTION_IMAGE} style={StyleSheet.absoluteFillObject} contentFit="cover" contentPosition={{ left: "50%", top: "45%" }} />
             <LinearGradient
-              colors={["#0E7C86", "#1B196A"]}
+              colors={["rgba(27,25,106,0.96)", "rgba(27,25,106,0.72)", "rgba(27,25,106,0.15)"]}
               start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
+              end={{ x: 1, y: 0 }}
               style={StyleSheet.absoluteFillObject}
             />
             <View style={s.distributionIcon}>
@@ -225,7 +227,9 @@ export default function HomeScreen() {
               <Text style={s.distributionTitle}>Property Distribution</Text>
               <Text style={s.distributionText}>Pakistan broker network</Text>
             </View>
-            <ArrowRight size={18} color="#FFFFFF" strokeWidth={2.2} />
+            <View style={s.distributionArrow}>
+              <ArrowRight size={18} color="#1B196A" strokeWidth={2.2} />
+            </View>
           </TouchableOpacity>
         ) : null}
 
@@ -393,21 +397,23 @@ const s = StyleSheet.create({
     marginTop: 14,
     borderRadius: 18,
     overflow: "hidden",
-    padding: 14,
+    padding: 16,
+    minHeight: 104,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
   },
   distributionIcon: {
-    width: 36,
-    height: 36,
+    width: 42,
+    height: 42,
     borderRadius: 12,
     backgroundColor: "rgba(255,255,255,0.14)",
     alignItems: "center",
     justifyContent: "center",
   },
-  distributionTitle: { color: "#fff", fontSize: 15, fontFamily: "Outfit_600SemiBold", letterSpacing: 0 },
-  distributionText: { color: "rgba(255,255,255,0.75)", fontSize: 11, fontFamily: "Outfit_400Regular", letterSpacing: 0, marginTop: 2 },
+  distributionArrow: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+  distributionTitle: { color: "#fff", fontSize: 18, fontFamily: "Outfit_600SemiBold", letterSpacing: 0 },
+  distributionText: { color: "rgba(255,255,255,0.85)", fontSize: 13, fontFamily: "Outfit_400Regular", letterSpacing: 0, marginTop: 2 },
   insightsSection: { flex: 1, marginTop: 28 },
   insightsHeader: {
     flexDirection: "row",

@@ -175,11 +175,11 @@ export async function loadState(apiFetch: ApiFetch, userId: string): Promise<{ d
       fetchAll<any>(apiFetch, "/dist_sales?select=*&order=booked_at.desc"),
       fetchAll<any>(apiFetch, "/dist_commissions?select=*"),
       call<any[]>(apiFetch, "/dist_activity?select=*&order=at.desc&limit=50"),
-      // Optional until the project media migration has been run.
-      fetchAll<any>(apiFetch, "/dist_project_media?select=*").catch(() => [] as any[]),
+      // Optional until the project media migration has been run. null (not "no images") when it cannot be read.
+      fetchAll<any>(apiFetch, "/dist_project_media?select=*&order=id").catch(() => null),
     ]);
   const mediaByProject = new Map<string, any[]>();
-  for (const m of media) mediaByProject.set(m.project_id, [...(mediaByProject.get(m.project_id) ?? []), m]);
+  for (const m of media ?? []) mediaByProject.set(m.project_id, [...(mediaByProject.get(m.project_id) ?? []), m]);
 
   const memberRows: DeveloperMember[] = members.map((m) => ({ developerId: m.developer_id, userId: m.user_id }));
   const brokerRows = brokers.map(toBroker);
@@ -209,6 +209,7 @@ export async function loadState(apiFetch: ApiFetch, userId: string): Promise<{ d
       members: memberRows,
       developerKyc: kyc.map(toKyc),
       projects: projects.map((p: any) => toProject({ ...p, media: mediaByProject.get(p.id) ?? [] })),
+      mediaReady: media !== null,
       units: units.map(toUnit),
       brokers: brokerRows,
       access: access.map((a: any): ProjectAccess => ({ projectId: a.project_id, brokerId: a.broker_id, grantedAt: a.granted_at })),
@@ -225,10 +226,14 @@ export async function loadState(apiFetch: ApiFetch, userId: string): Promise<{ d
 
 export type DistApi = ReturnType<typeof createApi>;
 
-/** A verification file chosen on the device (see documentFile.ts). */
+/** A file chosen on the device (see documentFile.ts, imageFiles.ts and photoFile.ts). */
 export type UploadFile = { name: string; mimeType: string; bytes: Uint8Array };
 
+/** An image to add to a project. Without a caption, the file name is used. */
+export type NewMedia = { kind: MediaKind; file: UploadFile; caption?: string };
+
 const KYC_BUCKET = "dist-kyc";
+const MEDIA_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 /** storageUrl: "<SUPABASE_URL>/storage/v1", for verification document uploads. */
 export function createApi(apiFetch: ApiFetch, getState: () => DistributionState, getMe: () => Me | null, storageUrl = "") {
@@ -254,6 +259,10 @@ export function createApi(apiFetch: ApiFetch, getState: () => DistributionState,
     });
     return path;
   };
+  const mediaFileUrl = (path: string) => `${storageUrl}/object/${MEDIA_BUCKET}/${encodePath(path)}`;
+  /** Best effort: a leftover file is harmless, so a failed clean-up must not hide the real result. */
+  const deleteMediaFiles = (paths: string[]) =>
+    Promise.all(paths.map((path) => call(apiFetch, mediaFileUrl(path), { method: "DELETE" }).catch(() => null)));
   const fail = (message: string | null) => {
     if (message) throw new Error(message);
   };
@@ -354,32 +363,42 @@ export function createApi(apiFetch: ApiFetch, getState: () => DistributionState,
     },
 
     // Project media (photos, floor plans, maps)
-    /** Uploads images in order; each caption defaults to its file name. Returns how many were added. */
-    async addProjectMedia(projectId: string, kind: MediaKind, files: UploadFile[]) {
+    /**
+     * Uploads every image, then saves them in one insert: either all are added or none is.
+     * A caption defaults to the file name.
+     */
+    async addProjectMedia(projectId: string, items: NewMedia[]) {
       if (!storageUrl) throw new Error("Photo storage is not configured.");
-      if (!files.length) return 0;
-      const existing = getState().projects.find((p) => p.id === projectId)?.media.filter((m) => m.kind === kind) ?? [];
-      let sort = existing.reduce((max, m) => Math.max(max, m.sort), 0);
-      let added = 0;
-      for (const file of files) {
-        const ext = (file.name.split(".").pop() ?? "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-        const path = `projects/${projectId}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-        try {
-          await call(apiFetch, `${storageUrl}/object/${MEDIA_BUCKET}/${encodePath(path)}`, {
-            method: "POST",
-            body: file.bytes as unknown as BodyInit,
-            headers: { "Content-Type": file.mimeType, "x-upsert": "false" },
-          });
-        } catch (e) {
-          const msg = e instanceof Error ? e.message : String(e);
-          if (/not set up|bucket/i.test(msg)) throw new Error("Photo upload is not set up yet. Run the project media SQL in Supabase.");
-          throw new Error(added ? `${added} uploaded, then: ${msg}` : msg);
+      if (!items.length) return;
+      const existing = getState().projects.find((p) => p.id === projectId)?.media.filter((m) => !m.bundled) ?? [];
+      const uploaded: string[] = [];
+      const rows: Record<string, unknown>[] = [];
+      try {
+        for (const { kind, file, caption } of items) {
+          const ext = MEDIA_EXT[file.mimeType];
+          if (!ext) throw new Error(`${file.name}: choose JPG, PNG or WEBP images.`);
+          const path = `projects/${projectId}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
+          try {
+            await call(apiFetch, mediaFileUrl(path), {
+              method: "POST",
+              body: file.bytes as unknown as BodyInit,
+              headers: { "Content-Type": file.mimeType, "Cache-Control": "max-age=31536000", "x-upsert": "false" },
+            });
+          } catch (e) {
+            const msg = e instanceof Error ? e.message : String(e);
+            if (/not set up|bucket/i.test(msg)) throw new Error("Photo upload is not set up yet. Run the project media SQL in Supabase.");
+            throw e;
+          }
+          uploaded.push(path);
+          const last = Math.max(0, ...existing.filter((m) => m.kind === kind).map((m) => m.sort));
+          const sort = last + 10 * (rows.filter((r) => r.kind === kind).length + 1);
+          rows.push({ project_id: projectId, kind, caption: (caption ?? captionFromFileName(file.name)).trim(), path, sort });
         }
-        sort += 10;
-        await insert("dist_project_media", { project_id: projectId, kind, caption: captionFromFileName(file.name), path, sort });
-        added += 1;
+        await call(apiFetch, "/dist_project_media", json("POST", rows));
+      } catch (e) {
+        await deleteMediaFiles(uploaded);
+        throw e;
       }
-      return added;
     },
 
     async updateProjectMedia(mediaId: string, patch: { caption?: string; kind?: MediaKind }) {
@@ -401,8 +420,7 @@ export function createApi(apiFetch: ApiFetch, getState: () => DistributionState,
     async removeProjectMedia(mediaId: string) {
       const rows = await mustChange("DELETE", `/dist_project_media?id=${eq(mediaId)}`);
       const path = rows[0]?.path as string | undefined;
-      // The listing is what the app shows; a leftover file is harmless, so a failed file delete is ignored.
-      if (path && storageUrl) await call(apiFetch, `${storageUrl}/object/${MEDIA_BUCKET}/${encodePath(path)}`, { method: "DELETE" }).catch(() => null);
+      if (path && storageUrl) await deleteMediaFiles([path]);
     },
 
     // Inventory

@@ -3,7 +3,8 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { CheckCircle2, FileText, Link2, MapPin, Table2 } from "lucide-react-native";
 import { money, moneyCompact, planSummary } from "../../../features/distribution/format";
-import { CoverPill, MediaStrip, ProjectCover, mediaOfKind } from "../../../features/distribution/media";
+import { CoverPill, ProjectCover } from "../../../features/distribution/media";
+import { ProjectGallery } from "../../../features/distribution/ProjectGallery";
 import { brokerUnits, inventorySummary } from "../../../features/distribution/selectors";
 import { openCollateral, sharePaymentPlans, sharePriceList } from "../../../features/distribution/share";
 import { useDistribution } from "../../../features/distribution/store";
@@ -36,9 +37,6 @@ export default function BrokerProjectScreen() {
   const shown = units.filter((u) => (type === "all" || u.unitType === type) && (!onlyAvailable || u.status === "available"));
   const availablePrices = units.filter((u) => u.status === "available").map((u) => u.priceUsd);
   const fromPrice = availablePrices.length ? Math.min(...availablePrices) : null;
-  const photos = mediaOfKind(project, "photo");
-  const plans = mediaOfKind(project, "floor_plan");
-  const maps = mediaOfKind(project, "map");
 
   return (
     <DScreen eyebrow={developer?.name} title={project.name} subtitle={`${project.district}, ${project.city}, ${project.country}`} backTo="/distribution/broker">
@@ -62,11 +60,7 @@ export default function BrokerProjectScreen() {
         <Fact label="Your commission" value={`${project.commissionRate}%`} accent />
       </Card>
 
-      {photos.length ? (
-        <Section title="Gallery">
-          <MediaStrip items={photos} size={130} />
-        </Section>
-      ) : null}
+      <ProjectGallery project={project} />
 
       {project.description ? (
         <Section title="About the project">
@@ -84,12 +78,6 @@ export default function BrokerProjectScreen() {
               </View>
             ))}
           </View>
-        </Section>
-      ) : null}
-
-      {plans.length || maps.length ? (
-        <Section title="Floor plans & location">
-          <MediaStrip items={[...plans, ...maps]} size={150} contain />
         </Section>
       ) : null}
 

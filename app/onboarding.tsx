@@ -1,11 +1,11 @@
-import { useState, useRef } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Dimensions, Animated, ScrollView } from "react-native";
+import { useState, useRef, useEffect } from "react";
+import { View, Text, StyleSheet, TouchableOpacity, useWindowDimensions, ScrollView, Platform, type DimensionValue } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { BriefcaseBusiness, Lock, Users } from "lucide-react-native";
 import { storage } from "../utils/storage";
 
-const { width } = Dimensions.get("window");
+
 const ONBOARDED_KEY = "proptech_onboarded";
 
 const SLIDES = [
@@ -34,8 +34,15 @@ const SLIDES = [
 
 export default function OnboardingScreen() {
   const router = useRouter();
+  const { width: windowWidth } = useWindowDimensions();
+  const [layoutWidth, setLayoutWidth] = useState(0);
+  const width = layoutWidth || windowWidth;
   const [currentIndex, setCurrentIndex] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ x: currentIndex * width, animated: false });
+  }, [width]);
 
   const handleNext = () => {
     if (currentIndex < SLIDES.length - 1) {
@@ -53,14 +60,14 @@ export default function OnboardingScreen() {
   };
 
   const handleScroll = (e: any) => {
-    const idx = Math.round(e.nativeEvent.contentOffset.x / width);
+    const idx = Math.max(0, Math.min(SLIDES.length - 1, Math.round(e.nativeEvent.contentOffset.x / Math.max(width, 1))));
     setCurrentIndex(idx);
   };
 
   const slide = SLIDES[currentIndex];
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={(event) => setLayoutWidth(event.nativeEvent.layout.width)}>
       <LinearGradient
         colors={["#0f0e7a", "#1a18a0", "#312FB8"]}
         start={{ x: 0, y: 1 }}
@@ -84,7 +91,12 @@ export default function OnboardingScreen() {
         style={{ flex: 1 }}
       >
         {SLIDES.map((s) => (
-          <View key={s.id} style={[styles.slide, { width }]}>
+          <ScrollView
+            key={s.id}
+            style={{ width: Platform.OS === "web" ? "100vw" as DimensionValue : width, height: "100%", flexShrink: 0 }}
+            contentContainerStyle={styles.slide}
+            showsVerticalScrollIndicator={false}
+          >
             {/* Icon circle */}
             <View
               style={[
@@ -120,7 +132,7 @@ export default function OnboardingScreen() {
 
             <Text style={[styles.title, s.id === 1 && styles.titleFirst, s.id === 2 && styles.titleSecond, s.id === 3 && styles.titleThird]}>{s.title}</Text>
             <Text style={[styles.subtitle, s.id === 1 && styles.subtitleFirst, s.id === 2 && styles.subtitleSecond, s.id === 3 && styles.subtitleThird]}>{s.subtitle}</Text>
-          </View>
+          </ScrollView>
         ))}
       </ScrollView>
 
@@ -179,7 +191,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0,
   },
   slide: {
-    flex: 1, paddingHorizontal: 36,
+    flexGrow: 1, paddingHorizontal: 36,
     justifyContent: "center", alignItems: "flex-start",
     paddingTop: 80, paddingBottom: 40,
   },

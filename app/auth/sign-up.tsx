@@ -193,7 +193,7 @@ export default function SignUpScreen() {
                 )}
               </View>
               <TextInput
-                style={[s.input, { flex: 1 }]}
+                style={[s.input, { flex: 1, minWidth: 0 }]}
                 value={phone}
                 onChangeText={t => setPhone(t.replace(/[^\d\s\-()]/g, ""))}
                 placeholder="300 1234567"

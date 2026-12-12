@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { ChevronRight, Clock, UserPlus } from "lucide-react-native";
+import { Building2, ChevronRight, CircleDollarSign, Clock, FileCheck2, UserPlus, Users } from "lucide-react-native";
 import { money, moneyCompact, relativeTime, shortDate, usd, usdCompact } from "../../../features/distribution/format";
-import { CoverPill, ProjectCover } from "../../../features/distribution/media";
+import { CoverPill } from "../../../features/distribution/media";
+import { ProjectCollage } from "../../../features/distribution/ProjectGallery";
 import { brokerPerformance, brokerProjects, brokerUnits } from "../../../features/distribution/selectors";
 import { useDistribution } from "../../../features/distribution/store";
 import type { LeadStatus } from "../../../features/distribution/types";
@@ -63,10 +64,10 @@ export default function BrokerDashboard() {
   return (
     <DScreen eyebrow="Broker Dashboard" title={broker.agency} subtitle={`${broker.contactName} · ${broker.city}`}>
       <StatGrid>
-        <Stat label="Authorised projects" value={projects.length} />
-        <Stat label="Active buyers" value={perf.activeLeads} hint={`${leads.length} registered`} />
-        <Stat label="Bookings" value={perf.booked + perf.sold} hint={pending ? `${pending} awaiting developer` : undefined} tone="blue" />
-        <Stat label="Commission earned" value={usdCompact(perf.commissionEarnedUsd + perf.commissionPaidUsd)} hint={`${usdCompact(perf.commissionPendingUsd)} pending`} tone="green" />
+        <Stat icon={Building2} label="Authorised projects" value={projects.length} />
+        <Stat icon={Users} label="Active buyers" value={perf.activeLeads} hint={`${leads.length} registered`} />
+        <Stat icon={FileCheck2} label="Bookings" value={perf.booked + perf.sold} hint={pending ? `${pending} awaiting developer` : undefined} tone="blue" />
+        <Stat icon={CircleDollarSign} label="Commission earned" value={usdCompact(perf.commissionEarnedUsd + perf.commissionPaidUsd)} hint={`${usdCompact(perf.commissionPendingUsd)} pending`} tone="green" />
       </StatGrid>
 
       <Chips<Tab>
@@ -91,7 +92,7 @@ export default function BrokerDashboard() {
             const developer = state.developers.find((d) => d.id === p.developerId);
             return (
               <Card key={p.id} style={styles.projectCard} onPress={() => router.push(`/distribution/project/${p.id}` as any)}>
-                <ProjectCover project={p} height={170} radius={0}>
+                <ProjectCollage project={p}>
                   <Row style={{ justifyContent: "space-between", alignItems: "flex-end" }}>
                     <View style={{ flex: 1, gap: 3 }}>
                       <Text style={styles.coverTitle} numberOfLines={1}>{p.name}</Text>
@@ -99,7 +100,7 @@ export default function BrokerDashboard() {
                     </View>
                     {from !== null ? <CoverPill tone="light">from {moneyCompact(from, p.currency)}</CoverPill> : null}
                   </Row>
-                </ProjectCover>
+                </ProjectCollage>
                 <Row style={styles.projectMeta}>
                   <Text style={styles.metric}>{available.length} available</Text>
                   <Text style={styles.metricMuted}>{p.city}, {p.country}</Text>

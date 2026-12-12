@@ -49,7 +49,7 @@ export default function DistributionHub() {
       title="Broker Distribution Platform"
       subtitle="Developers · brokers · live inventory"
       backTo="/home"
-      right={<Button small variant="ghost" icon={RefreshCw} label="" accessibilityLabel="Refresh" onPress={() => void refresh()} disabled={busy} />}
+      right={<Button small variant="onDark" icon={RefreshCw} label="" accessibilityLabel="Refresh" onPress={() => void refresh()} disabled={busy} />}
     >
       {error ? <Muted style={{ color: "#B45309" }}>Last refresh failed: {error}</Muted> : null}
 
@@ -77,7 +77,7 @@ export default function DistributionHub() {
                     {p.status === "draft" ? <CoverPill tone="light">Draft</CoverPill> : null}
                     <Text style={styles.featuredTitle} numberOfLines={1}>{p.name}</Text>
                     <Text style={styles.featuredSub} numberOfLines={1}>
-                      {[p.district || p.city, price ? `from ${price}` : null].filter(Boolean).join(" · ")}
+                      {[price ? `from ${price}` : null, p.district || p.city].filter(Boolean).join(" · ")}
                     </Text>
                   </ProjectCover>
                 </TouchableOpacity>

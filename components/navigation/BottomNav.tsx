@@ -86,10 +86,10 @@ export default function BottomNav() {
                 style={styles.item}
                 activeOpacity={0.7}
               >
-                <View style={styles.iconSlot}>
+                <View style={[styles.iconSlot, active && styles.iconSlotActive]}>
                   <Icon
                     size={22}
-                    color={active ? "#312FB8" : "#aaaaaa"}
+                    color={active ? "#312FB8" : "#6B7088"}
                     strokeWidth={active ? 2.2 : 1.8}
                   />
                   {key === "messages" && unreadMessageCount > 0 ? (
@@ -103,7 +103,6 @@ export default function BottomNav() {
                 <Text style={[styles.label, active && styles.labelActive]}>
                   {label}
                 </Text>
-                {active && <View style={styles.dot} />}
               </TouchableOpacity>
             );
           })}
@@ -135,16 +134,18 @@ const styles = StyleSheet.create({
   },
   item: { flex: 1, alignItems: "center", gap: 3 },
   iconSlot: {
-    width: 28,
-    height: 24,
+    width: 52,
+    height: 30,
+    borderRadius: 15,
     alignItems: "center",
     justifyContent: "center",
     position: "relative",
   },
+  iconSlotActive: { backgroundColor: "#EEEDFE" },
   messageBadge: {
     position: "absolute",
-    top: -6,
-    right: -7,
+    top: -3,
+    right: 5,
     minWidth: 16,
     height: 16,
     borderRadius: 8,
@@ -162,7 +163,6 @@ const styles = StyleSheet.create({
     fontFamily: "Outfit_700Bold",
     letterSpacing: 0,
   },
-  label: { fontSize: 9, fontFamily: "Outfit_400Regular", letterSpacing: 0, color: "#aaaaaa" },
+  label: { fontSize: 11, fontFamily: "Outfit_400Regular", letterSpacing: 0, color: "#6B7088" },
   labelActive: { fontFamily: "Outfit_600SemiBold", color: "#312FB8" },
-  dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: "#312FB8", marginTop: 1 },
 });

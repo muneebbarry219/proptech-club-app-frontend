@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Archive, Download, FileSpreadsheet, Link2, Pencil, Plus, Send, Trash2 } from "lucide-react-native";
+import { Archive, CircleDollarSign, Download, FileSpreadsheet, LayoutGrid, Link2, Pencil, Plus, Send, Trash2 } from "lucide-react-native";
 import { money, moneyCompact, planSummary } from "../../../../features/distribution/format";
 import { CoverPill, MediaManager, ProjectCover, coverOf } from "../../../../features/distribution/media";
+import { ProjectGallery } from "../../../../features/distribution/ProjectGallery";
 import { inventorySummary, projectUnits } from "../../../../features/distribution/selectors";
 import { openCollateral, sharePaymentPlans, sharePriceList } from "../../../../features/distribution/share";
 import { useDistribution } from "../../../../features/distribution/store";
@@ -70,8 +71,8 @@ export default function DeveloperProjectScreen() {
       </ProjectCover>
 
       <StatGrid>
-        <Stat label="Units" value={summary.total} />
-        <Stat label="Available value" value={moneyCompact(summary.availableValueUsd, project.currency)} tone="green" hint={`${summary.byStatus.available} units`} />
+        <Stat icon={LayoutGrid} label="Units" value={summary.total} />
+        <Stat icon={CircleDollarSign} label="Available value" value={moneyCompact(summary.availableValueUsd, project.currency)} tone="green" hint={`${summary.byStatus.available} units`} />
       </StatGrid>
       <Card><InventoryBar byStatus={summary.byStatus} total={summary.total} /></Card>
 
@@ -93,7 +94,9 @@ export default function DeveloperProjectScreen() {
         <Button variant="secondary" label="Re-activate project" onPress={() => setStatus("active")} />
       )}
 
-      <Section title="Photos & floor plans">
+      <ProjectGallery project={project} />
+
+      <Section title="Manage pictures">
         <Card>
           <MediaManager project={project} />
         </Card>

@@ -117,7 +117,7 @@ export default function SignupsScreen() {
           label=""
           accessibilityLabel="Refresh"
           icon={RefreshCw}
-          variant="ghost"
+          variant="onDark"
           small
           disabled={refreshing}
           onPress={() => void refresh()}

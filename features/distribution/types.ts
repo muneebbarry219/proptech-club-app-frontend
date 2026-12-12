@@ -90,6 +90,8 @@ export interface ProjectMedia {
   /** Built-in image (require() id) shown until real photos are uploaded. */
   asset?: number;
   bundled?: boolean;
+  /** Vertical focus (0–100) when a built-in image is cropped, e.g. 35 keeps more of the top. Default 50. */
+  focusY?: number;
 }
 
 export interface Project {
@@ -248,6 +250,8 @@ export interface DistributionState {
   members: DeveloperMember[];
   developerKyc: DeveloperKyc[];
   projects: Project[];
+  /** False until the project media migration has been run (or while uploaded images cannot be loaded). */
+  mediaReady: boolean;
   units: Unit[];
   brokers: Broker[];
   access: ProjectAccess[];
@@ -259,7 +263,7 @@ export interface DistributionState {
 }
 
 export const EMPTY_STATE: DistributionState = {
-  actor: null, developers: [], members: [], developerKyc: [], projects: [], units: [], brokers: [], access: [],
+  actor: null, developers: [], members: [], developerKyc: [], projects: [], mediaReady: false, units: [], brokers: [], access: [],
   leads: [], reservations: [], sales: [], commissions: [], activity: [],
 };
 

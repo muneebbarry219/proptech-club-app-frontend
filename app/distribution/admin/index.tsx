@@ -154,7 +154,7 @@ export default function AdminDashboard() {
                 state.sales.some((s) => s.projectId === p.id) || state.reservations.some((r) => unitIds.has(r.unitId));
               return (
                 <Card key={p.id} style={styles.bannerCard} onPress={() => router.push(`/distribution/developer/project/${p.id}` as any)}>
-                  <ProjectCover project={p} height={96} radius={0} fade={false} style={styles.banner} />
+                  <ProjectCover project={p} height={130} radius={0} fade={false} style={styles.banner} />
                   <Row style={{ justifyContent: "space-between", marginBottom: 4 }}>
                     <Strong style={{ flex: 1 }}>{p.name}</Strong>
                     <StatusBadge status={p.status} />

@@ -3,7 +3,9 @@ import {
   Alert, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
   type KeyboardTypeOptions, type StyleProp, type ViewStyle,
 } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowLeft, FileText, UploadCloud } from "lucide-react-native";
 import Svg, { Line, Rect, Text as SvgText } from "react-native-svg";
@@ -114,19 +116,20 @@ export function DScreen({
   };
   return (
     <View style={s.screen}>
-      <View style={[s.header, { paddingTop: insets.top + 10 }]}>
+      <StatusBar style="light" />
+      <LinearGradient colors={[C.primaryDark, C.primary, "#5B3FD0"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.header, { paddingTop: insets.top + 14 }]}>
         <View style={s.headerInner}>
           <TouchableOpacity onPress={goBack} style={s.backBtn} activeOpacity={0.8} accessibilityLabel="Back">
-            <ArrowLeft size={18} color={C.primary} strokeWidth={2.3} />
+            <ArrowLeft size={18} color="#fff" strokeWidth={2.3} />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
             {eyebrow ? <Text style={s.eyebrow} numberOfLines={1}>{eyebrow}</Text> : null}
-            <Text style={s.title} numberOfLines={1}>{title}</Text>
+            <Text style={s.title} numberOfLines={2}>{title}</Text>
             {subtitle ? <Text style={s.subtitle} numberOfLines={1}>{subtitle}</Text> : null}
           </View>
-          {right}
+          {right ? <View style={{ justifyContent: "center" }}>{right}</View> : null}
         </View>
-      </View>
+      </LinearGradient>
       {scroll ? (
         <ScrollView
           contentContainerStyle={[s.body, s.bodyWidth, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}
@@ -169,11 +172,21 @@ export function StatGrid({ children }: { children: ReactNode }) {
   return <View style={s.statGrid}>{children}</View>;
 }
 
-export function Stat({ label, value, hint, tone }: { label: string; value: string | number; hint?: string; tone?: Tone }) {
+export function Stat({ label, value, hint, tone, icon: Icon }: {
+  label: string;
+  value: string | number;
+  hint?: string;
+  tone?: Tone;
+  icon?: ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
+}) {
   const color = tone ? TONES[tone].fg : C.text;
+  const iconTone = TONES[tone ?? "indigo"];
   return (
     <View style={s.stat}>
-      <Text style={s.statLabel} numberOfLines={1}>{label}</Text>
+      <View style={s.statHead}>
+        {Icon ? <View style={[s.statIcon, { backgroundColor: iconTone.bg }]}><Icon size={15} color={iconTone.fg} strokeWidth={2.2} /></View> : null}
+        <Text style={s.statLabel} numberOfLines={2}>{label}</Text>
+      </View>
       <Text style={[s.statValue, { color }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{value}</Text>
       {hint ? <Text style={s.statHint} numberOfLines={1}>{hint}</Text> : null}
     </View>
@@ -210,7 +223,8 @@ export function Button({
   /** Needed when label is empty (icon-only button). */
   accessibilityLabel?: string;
   onPress: () => void;
-  variant?: "primary" | "secondary" | "danger" | "ghost" | "success";
+  /** onDark: for the coloured screen header. */
+  variant?: "primary" | "secondary" | "danger" | "ghost" | "success" | "onDark";
   icon?: ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
   disabled?: boolean;
   small?: boolean;
@@ -222,6 +236,7 @@ export function Button({
     secondary: { bg: C.primarySoft, fg: C.primary, border: "rgba(49,47,184,0.16)" },
     danger: { bg: "#FEE2E2", fg: "#B91C1C", border: "#FECACA" },
     ghost: { bg: "transparent", fg: C.primary, border: "transparent" },
+    onDark: { bg: "rgba(255,255,255,0.14)", fg: "#fff", border: "rgba(255,255,255,0.2)" },
   }[variant];
   return (
     <TouchableOpacity
@@ -429,7 +444,7 @@ export function FloorPlan({ bedrooms, areaSqm, accent = C.primary }: { bedrooms:
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   header: {
-    backgroundColor: "#fff", paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 0.5, borderBottomColor: C.border,
+    paddingHorizontal: 16, paddingBottom: 18, borderBottomLeftRadius: 24, borderBottomRightRadius: 24,
   },
   headerInner: {
     flexDirection: "row", alignItems: "center", gap: 12, width: "100%", maxWidth: MAX_CONTENT_WIDTH, alignSelf: "center",
@@ -453,12 +468,12 @@ const s = StyleSheet.create({
   docTitle: { fontSize: 13, fontWeight: "600", color: C.text },
   docSub: { fontSize: 11, color: C.muted, marginTop: 2 },
   backBtn: {
-    width: 36, height: 36, borderRadius: 11, backgroundColor: C.primarySoft,
-    alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(49,47,184,0.14)",
+    width: 36, height: 36, borderRadius: 11, backgroundColor: "rgba(255,255,255,0.14)",
+    alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.2)",
   },
-  eyebrow: { fontSize: 10, color: C.primary, fontWeight: "600", letterSpacing: 0.4, textTransform: "uppercase" },
-  title: { fontSize: 18, color: C.text, fontWeight: "700" },
-  subtitle: { fontSize: 12, color: C.muted, marginTop: 1 },
+  eyebrow: { fontSize: 12, color: "#D5D3FF", fontWeight: "500" },
+  title: { fontSize: 21, color: "#fff", fontWeight: "700" },
+  subtitle: { fontSize: 12, color: "#D5D3FF", marginTop: 1 },
   body: { padding: 16, gap: 14 },
   card: {
     backgroundColor: C.card, borderRadius: 18, padding: 14, borderWidth: 0.5, borderColor: C.border,
@@ -466,15 +481,18 @@ const s = StyleSheet.create({
   },
   section: { gap: 10 },
   sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  sectionTitle: { fontSize: 16, fontWeight: "700", color: C.text, flex: 1 },
+  sectionTitle: { fontSize: 18, fontWeight: "700", color: C.text, flex: 1 },
   statGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   stat: {
     flexGrow: 1, flexBasis: "45%", backgroundColor: "#fff", borderRadius: 16, padding: 12,
     borderWidth: 0.5, borderColor: C.border,
+    shadowColor: "#16163D", shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.05, shadowRadius: 12, elevation: 2,
   },
-  statLabel: { fontSize: 11, color: C.muted, fontWeight: "500" },
-  statValue: { fontSize: 20, fontWeight: "700", marginTop: 4 },
-  statHint: { fontSize: 10, color: C.faint, marginTop: 2 },
+  statHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  statIcon: { width: 30, height: 30, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  statLabel: { fontSize: 12, color: C.muted, fontWeight: "500", flexShrink: 1 },
+  statValue: { fontSize: 23, fontWeight: "700", marginTop: 8 },
+  statHint: { fontSize: 11, color: C.muted, marginTop: 1 },
   badge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, alignSelf: "flex-start" },
   badgeText: { fontSize: 10, fontWeight: "600", textTransform: "capitalize" },
   chips: { gap: 8, paddingVertical: 2 },

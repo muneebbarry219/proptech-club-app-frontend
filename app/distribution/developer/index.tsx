@@ -1,8 +1,8 @@
 import { StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Check, FileCheck2, Plug, Plus, X } from "lucide-react-native";
+import { Building2, Check, CircleDollarSign, Clock, FileCheck2, KeyRound, Plug, Plus, X } from "lucide-react-native";
 import { money, moneyCompact, relativeTime, shortDate, toUsd, usdCompact } from "../../../features/distribution/format";
-import { ProjectCover } from "../../../features/distribution/media";
+import { ProjectCollage } from "../../../features/distribution/ProjectGallery";
 import {
   brokerPerformance, currencyOf, developerProjects, inventorySummary, pendingReservations, projectUnits, salesPipeline,
 } from "../../../features/distribution/selectors";
@@ -94,10 +94,10 @@ export default function DeveloperDashboard() {
   return (
     <DScreen eyebrow="Developer Dashboard" title={developer.name} subtitle={`${developer.city}, ${developer.country}`}>
       <StatGrid>
-        <Stat label="Units on platform" value={summary.total} hint={`${projects.length} projects`} />
-        <Stat label="Available" value={summary.byStatus.available} hint={moneyCompact(summary.availableValueUsd, totalCurrency)} tone="green" />
-        <Stat label="Awaiting your approval" value={pending.length} tone={pending.length ? "amber" : undefined} />
-        <Stat label="Sold via brokers" value={usdCompact(pipeline[3].valueUsd)} hint={`${pipeline[3].count} units`} tone="blue" />
+        <Stat icon={Building2} label="Units on platform" value={summary.total} hint={`${projects.length} projects`} />
+        <Stat icon={KeyRound} label="Available" value={summary.byStatus.available} hint={moneyCompact(summary.availableValueUsd, totalCurrency)} tone="green" />
+        <Stat icon={Clock} label="Awaiting your approval" value={pending.length} tone={pending.length ? "amber" : undefined} />
+        <Stat icon={CircleDollarSign} label="Sold via brokers" value={usdCompact(pipeline[3].valueUsd)} hint={`${pipeline[3].count} units`} tone="blue" />
       </StatGrid>
 
       <Section title="Reservation approvals">
@@ -179,9 +179,9 @@ export default function DeveloperDashboard() {
           const brokers = state.access.filter((a) => a.projectId === p.id).length;
           return (
             <Card key={p.id} style={styles.bannerCard} onPress={() => router.push(`/distribution/developer/project/${p.id}` as any)}>
-              <ProjectCover project={p} height={120} radius={0} fade={false} style={styles.banner} />
+              <View style={styles.banner}><ProjectCollage project={p} /></View>
               <Row style={{ justifyContent: "space-between", marginBottom: 2 }}>
-                <Strong style={{ flex: 1 }}>{p.name}</Strong>
+                <Strong style={{ flex: 1, fontSize: 17 }}>{p.name}</Strong>
                 <StatusBadge status={p.status} />
               </Row>
               <Muted style={{ marginBottom: 10 }}>

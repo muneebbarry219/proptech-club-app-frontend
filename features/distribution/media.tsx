@@ -1,16 +1,18 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
-  Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions,
+  FlatList, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions,
   type StyleProp, type ViewStyle,
 } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Building2, Check, ImagePlus, Pencil, Star, Trash2, X } from "lucide-react-native";
+import { Building2, Check, ChevronLeft, ChevronRight, CloudUpload, ImagePlus, Pencil, Star, Trash2, X } from "lucide-react-native";
 import { pickImages } from "./imageFiles";
+import { pickPhotos, readBuiltInPhoto } from "./photoFile";
+import type { NewMedia } from "./remote";
 import { useDistribution } from "./store";
 import type { MediaKind, Project, ProjectMedia } from "./types";
-import { Button, C, Muted, confirmAction, handled } from "./ui";
+import { Button, C, Muted, Strong, confirmAction, handled } from "./ui";
 
 export const MEDIA_KIND_LABEL: Record<MediaKind, string> = {
   photo: "Photos",
@@ -20,6 +22,9 @@ export const MEDIA_KIND_LABEL: Record<MediaKind, string> = {
 
 /** Image source for expo-image: the built-in file, or the uploaded file's link. */
 export const srcOf = (item: ProjectMedia) => item.asset ?? { uri: item.url };
+
+/** Which part of a cropped image stays visible. */
+export const focusOf = (item: ProjectMedia) => ({ left: "50%", top: `${item.focusY ?? 50}%` }) as const;
 
 export function coverOf(project: Project): ProjectMedia | undefined {
   return project.media.find((m) => m.kind === "photo");
@@ -66,7 +71,7 @@ export function ProjectCover({
   return (
     <View style={[{ height, borderRadius: radius, overflow: "hidden", backgroundColor: shade(accent, 0.35) }, style]}>
       {cover ? (
-        <Image source={srcOf(cover)} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} cachePolicy="memory-disk" />
+        <Image source={srcOf(cover)} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={focusOf(cover)} transition={250} cachePolicy="memory-disk" />
       ) : (
         <LinearGradient colors={[accent, shade(accent, 0.45)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill}>
           <View style={m.skyline} pointerEvents="none">
@@ -141,42 +146,58 @@ export function MediaPreview({ item, height = 240 }: { item: ProjectMedia; heigh
   );
 }
 
-/** Full-screen, swipeable image viewer. */
+/** Full-screen image viewer: swipe, or use the arrows. Closed while `index` is null. */
 export function MediaViewer({ items, index, onClose }: { items: ProjectMedia[]; index: number | null; onClose: () => void }) {
+  if (index === null || !items.length) return null;
+  return <OpenViewer items={items} start={Math.min(index, items.length - 1)} onClose={onClose} />;
+}
+
+function OpenViewer({ items, start, onClose }: { items: ProjectMedia[]; start: number; onClose: () => void }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const [page, setPage] = useState(0);
-  const visible = index !== null && items.length > 0;
-  const current = visible ? items[Math.min(page, items.length - 1)] : undefined;
+  const list = useRef<FlatList<ProjectMedia>>(null);
+  const [page, setPage] = useState(start);
+  const index = Math.min(page, items.length - 1);
+  const go = (next: number) => list.current?.scrollToIndex({ index: next, animated: true });
   return (
-    <Modal visible={visible} animationType="fade" transparent={false} onRequestClose={onClose} onShow={() => setPage(index ?? 0)}>
+    <Modal visible animationType="fade" onRequestClose={onClose}>
       <View style={m.viewer}>
-        <ScrollView
+        <FlatList
+          // Remount on rotation / window resize so the open picture stays aligned.
+          key={width}
+          ref={list}
+          data={items}
           horizontal
           pagingEnabled
           showsHorizontalScrollIndicator={false}
-          contentOffset={{ x: (index ?? 0) * width, y: 0 }}
-          onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
-          onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
-          scrollEventThrottle={100}
-        >
-          {items.map((item) => (
-            <View key={item.id} style={{ width, height }}>
-              <Image source={srcOf(item)} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" />
-            </View>
-          ))}
-        </ScrollView>
-        <View style={[m.viewerTop, { paddingTop: insets.top + 10 }]}>
-          <Text style={m.viewerCount}>{Math.min(page, items.length - 1) + 1} / {items.length}</Text>
-          <TouchableOpacity onPress={onClose} style={m.viewerClose} accessibilityLabel="Close">
-            <X size={20} color="#fff" strokeWidth={2.4} />
+          initialScrollIndex={index}
+          getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
+          keyExtractor={(item) => item.id}
+          scrollEventThrottle={32}
+          onScroll={(e) => {
+            const next = Math.round(e.nativeEvent.contentOffset.x / width);
+            if (next >= 0 && next < items.length) setPage(next);
+          }}
+          renderItem={({ item }) => (
+            <Image source={srcOf(item)} style={{ width, height }} contentFit="contain" cachePolicy="memory-disk" accessibilityLabel={item.caption} />
+          )}
+        />
+        <TouchableOpacity onPress={onClose} style={[m.round, { top: insets.top + 14, right: 14 }]} accessibilityRole="button" accessibilityLabel="Close">
+          <X size={20} color="#fff" strokeWidth={2.4} />
+        </TouchableOpacity>
+        {index > 0 ? (
+          <TouchableOpacity onPress={() => go(index - 1)} style={[m.round, { left: 14, top: height / 2 - 20 }]} accessibilityRole="button" accessibilityLabel="Previous picture">
+            <ChevronLeft size={22} color="#fff" />
           </TouchableOpacity>
-        </View>
-        {current?.caption ? (
-          <View style={[m.viewerBottom, { paddingBottom: insets.bottom + 18 }]}>
-            <Text style={m.viewerCaption}>{current.caption}</Text>
-          </View>
         ) : null}
+        {index < items.length - 1 ? (
+          <TouchableOpacity onPress={() => go(index + 1)} style={[m.round, { right: 14, top: height / 2 - 20 }]} accessibilityRole="button" accessibilityLabel="Next picture">
+            <ChevronRight size={22} color="#fff" />
+          </TouchableOpacity>
+        ) : null}
+        <View style={[m.viewerBottom, { paddingBottom: insets.bottom + 18 }]} pointerEvents="none">
+          <Text style={m.viewerCaption}>{[items[index].caption, `${index + 1} / ${items.length}`].filter(Boolean).join(" · ")}</Text>
+        </View>
       </View>
     </Modal>
   );
@@ -184,27 +205,52 @@ export function MediaViewer({ items, index, onClose }: { items: ProjectMedia[]; 
 
 /** Upload, caption, reorder and delete a project's images (developer team and admins). */
 export function MediaManager({ project }: { project: Project }) {
-  const { act, busy } = useDistribution();
-  const [uploading, setUploading] = useState<MediaKind | null>(null);
+  const { state, act, busy } = useDistribution();
+  const [uploading, setUploading] = useState<MediaKind | "all" | null>(null);
   const [editing, setEditing] = useState<{ id: string; caption: string } | null>(null);
 
-  const builtIn = project.media.some((m) => m.bundled);
-  const add = async (kind: MediaKind) => {
-    let files;
-    try {
-      files = await pickImages();
-    } catch (e) {
-      return handled({ ok: false, error: e instanceof Error ? e.message : String(e) });
-    }
-    if (!files.length) return;
+  const add = async (kind: MediaKind | "all", prepare: () => Promise<NewMedia[]>, done: (count: number) => string, message?: string) => {
     setUploading(kind);
-    await act(
-      (api) => api.addProjectMedia(project.id, kind, files),
-      files.length === 1 ? "Image added" : `${files.length} images added`,
-      kind === "photo" ? "The first photo is the cover brokers see. Use the star to change it." : undefined,
-    );
-    setUploading(null);
+    try {
+      const items = await prepare();
+      if (items.length) await act((api) => api.addProjectMedia(project.id, items), done(items.length), message);
+    } catch (e) {
+      handled({ ok: false, error: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setUploading(null);
+    }
   };
+  const working = busy || uploading !== null;
+
+  if (!state.mediaReady) {
+    return <Muted>Picture upload is not available right now. Refresh the page. If this stays, the project media SQL still has to be run in Supabase.</Muted>;
+  }
+
+  // Uploading one new picture would replace every built-in image, so those are copied online first.
+  const builtIn = project.media.filter((item) => item.bundled);
+  if (builtIn.length) {
+    return (
+      <View style={{ gap: 10 }}>
+        <Strong>Move pictures online</Strong>
+        <Muted>
+          These {builtIn.length} images are stored inside the app. Move them to online storage once, then you can add,
+          rename and delete images here without a new app version.
+        </Muted>
+        <Button
+          icon={CloudUpload}
+          disabled={working}
+          label={working ? "Uploading…" : `Move ${builtIn.length} images online`}
+          onPress={() => void add(
+            "all",
+            () => Promise.all(builtIn.map(async (item) => ({
+              kind: item.kind, caption: item.caption, file: await readBuiltInPhoto(item.asset!, `${item.caption}.jpg`),
+            }))),
+            (count) => `${count} images are now online`,
+          )}
+        />
+      </View>
+    );
+  }
 
   const saveCaption = async () => {
     if (!editing) return;
@@ -213,9 +259,6 @@ export function MediaManager({ project }: { project: Project }) {
 
   return (
     <View style={{ gap: 14 }}>
-      {builtIn ? (
-        <Muted>These images come from the project brochure and are built into the app. Upload your own photos to replace them.</Muted>
-      ) : null}
       {(["photo", "floor_plan", "map"] as MediaKind[]).map((kind) => {
         const items = mediaOfKind(project, kind);
         return (
@@ -227,8 +270,15 @@ export function MediaManager({ project }: { project: Project }) {
                 variant="secondary"
                 icon={ImagePlus}
                 label={uploading === kind ? "Uploading…" : "Add"}
-                disabled={busy}
-                onPress={() => void add(kind)}
+                disabled={working}
+                accessibilityLabel={`Add ${MEDIA_KIND_LABEL[kind].toLowerCase()}`}
+                onPress={() => void add(
+                  kind,
+                  // Photos come from the phone's photo library; plans and maps are usually files.
+                  async () => (await (kind === "photo" ? pickPhotos() : pickImages())).map((file) => ({ kind, file })),
+                  (count) => (count === 1 ? "Image added" : `${count} images added`),
+                  kind === "photo" ? "The first photo is the cover brokers see. Use the star to change it." : undefined,
+                )}
               />
             </View>
             {items.length === 0 ? (
@@ -267,7 +317,7 @@ export function MediaManager({ project }: { project: Project }) {
                       ) : (
                         <Text style={[m.tileCaption, !item.caption && { color: C.faint }]} numberOfLines={1}>{item.caption || "No caption"}</Text>
                       )}
-                      {item.bundled ? null : <View style={m.tileActions}>
+                      <View style={m.tileActions}>
                         {i > 0 ? (
                           <TouchableOpacity
                             style={m.iconBtn}
@@ -290,7 +340,7 @@ export function MediaManager({ project }: { project: Project }) {
                         >
                           <Trash2 size={15} color="#B91C1C" strokeWidth={2.2} />
                         </TouchableOpacity>
-                      </View>}
+                      </View>
                     </View>
                   );
                 })}
@@ -321,9 +371,7 @@ const m = StyleSheet.create({
   thumbCaption: { color: "#fff", fontSize: 11, fontWeight: "600" },
   preview: { borderRadius: 16, overflow: "hidden", backgroundColor: "#fff", borderWidth: 0.5, borderColor: C.border },
   viewer: { flex: 1, backgroundColor: "#06070F" },
-  viewerTop: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 },
-  viewerCount: { color: "rgba(255,255,255,0.8)", fontSize: 13, fontWeight: "600" },
-  viewerClose: { width: 38, height: 38, borderRadius: 19, backgroundColor: "rgba(255,255,255,0.14)", alignItems: "center", justifyContent: "center" },
+  round: { position: "absolute", width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.5)" },
   viewerBottom: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 14, backgroundColor: "rgba(6,7,15,0.6)" },
   viewerCaption: { color: "#fff", fontSize: 14, fontWeight: "600", textAlign: "center" },
   group: { gap: 8 },
@@ -342,7 +390,7 @@ const m = StyleSheet.create({
   },
   captionEdit: { flexDirection: "row", alignItems: "center", gap: 6 },
   captionInput: {
-    flex: 1, height: 32, borderRadius: 9, borderWidth: 1, borderColor: "rgba(49,47,184,0.25)", paddingHorizontal: 8,
+    flex: 1, minWidth: 0, height: 32, borderRadius: 9, borderWidth: 1, borderColor: "rgba(49,47,184,0.25)", paddingHorizontal: 8,
     fontSize: 12, color: C.text, backgroundColor: "#fff",
   },
 });

@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { CalendarClock, Save, Send, Share2, UserPlus } from "lucide-react-native";
 import { money, paymentSchedule, pkrIndicative, relativeTime, shortDate, usd } from "../../../features/distribution/format";
 import { brokerCanSeeUnit } from "../../../features/distribution/logic";
-import { MediaPreview, ProjectCover, floorPlanFor } from "../../../features/distribution/media";
+import { MediaPreview, MediaStrip, ProjectCover, floorPlanFor, mediaOfKind } from "../../../features/distribution/media";
 import { shareUnitSheet } from "../../../features/distribution/share";
 import { useDistribution } from "../../../features/distribution/store";
 import { UNIT_STATUSES, type UnitStatus } from "../../../features/distribution/types";
@@ -118,6 +118,12 @@ export default function UnitScreen() {
           );
         })()}
       </Section>
+
+      {mediaOfKind(project, "photo").length ? (
+        <Section title="Project photos">
+          <MediaStrip items={mediaOfKind(project, "photo")} size={110} />
+        </Section>
+      ) : null}
 
       <Section title="Payment plan">
         <Chips value={plan?.id ?? ""} onChange={setPlanId} options={project.paymentPlans.map((p) => ({ value: p.id, label: p.name }))} />
