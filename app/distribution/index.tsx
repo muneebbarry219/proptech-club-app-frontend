@@ -3,6 +3,8 @@ import { useRouter } from "expo-router";
 import { Building2, RefreshCw, ShieldCheck, UserPlus, Users } from "lucide-react-native";
 import { normalizeUserRole, useAuth } from "../../context/AuthContext";
 import { relativeTime } from "../../features/distribution/format";
+import { ProjectCover } from "../../features/distribution/ProjectGallery";
+import { projectImages } from "../../features/distribution/projectImages";
 import { useDistribution } from "../../features/distribution/store";
 import type { Actor } from "../../features/distribution/types";
 import { Button, C, Card, DScreen, Muted, Row, Section, StatusBadge, Strong } from "../../features/distribution/ui";
@@ -20,6 +22,7 @@ export default function DistributionHub() {
 
   const myDevelopers = state.developers.filter((d) => me?.developerIds.includes(d.id));
   const myBroker = me?.brokerId ? state.brokers.find((b) => b.id === me.brokerId) : undefined;
+  const pictured = (developerId: string) => state.projects.find((p) => p.developerId === developerId && projectImages(p).length > 0);
   const hasAnyRole = !!me && (me.isAdmin || myDevelopers.length > 0 || !!myBroker);
 
   return (
@@ -28,7 +31,7 @@ export default function DistributionHub() {
       title="Broker Distribution Platform"
       subtitle="International inventory → Pakistan broker network"
       backTo="/home"
-      right={<Button small variant="ghost" icon={RefreshCw} label="" accessibilityLabel="Refresh" onPress={() => void refresh()} disabled={busy} />}
+      right={<Button small variant="onDark" icon={RefreshCw} label="" accessibilityLabel="Refresh" onPress={() => void refresh()} disabled={busy} />}
     >
       {error ? <Muted style={{ color: "#B45309" }}>Last refresh failed: {error}</Muted> : null}
 
@@ -42,8 +45,11 @@ export default function DistributionHub() {
         />
       ) : null}
 
-      {myDevelopers.map((d) => (
+      {myDevelopers.map((d) => {
+        const showcase = pictured(d.id);
+        return (
         <Card key={d.id} onPress={() => enter({ role: "developer", developerId: d.id }, "/distribution/developer")}>
+          {showcase ? <ProjectCover project={showcase} /> : null}
           <Row>
             <View style={styles.roleIcon}><Building2 size={18} color={C.primary} /></View>
             <View style={{ flex: 1 }}>
@@ -62,7 +68,8 @@ export default function DistributionHub() {
                   : "Your company is suspended. Contact LandTrack."}
           </Muted>
         </Card>
-      ))}
+        );
+      })}
 
       {myBroker ? (
         <Card onPress={() => enter({ role: "broker", brokerId: myBroker.id }, "/distribution/broker")}>

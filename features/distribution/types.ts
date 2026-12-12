@@ -72,6 +72,20 @@ export interface Collateral {
   url: string;
 }
 
+export type ImageCategory = "Exterior" | "Interiors" | "Amenities";
+export const IMAGE_CATEGORIES: ImageCategory[] = ["Exterior", "Interiors", "Amenities"];
+
+/** A project picture stored in Supabase (bucket project-images). */
+export interface ProjectPhoto {
+  id: string;
+  path: string;
+  caption: string;
+  category: ImageCategory;
+  /** Vertical focus (0–100) when the picture is cropped. */
+  focusY: number;
+  sortOrder: number;
+}
+
 export interface Project {
   id: string;
   developerId: string;
@@ -88,6 +102,8 @@ export interface Project {
   amenities: string[];
   paymentPlans: PaymentPlan[];
   collateral: Collateral[];
+  /** Uploaded pictures, cover first. */
+  photos: ProjectPhoto[];
   createdAt: string;
 }
 
@@ -223,6 +239,8 @@ export interface DistributionState {
   members: DeveloperMember[];
   developerKyc: DeveloperKyc[];
   projects: Project[];
+  /** False until the project pictures migration has been run in Supabase. */
+  photosReady: boolean;
   units: Unit[];
   brokers: Broker[];
   access: ProjectAccess[];
@@ -234,7 +252,7 @@ export interface DistributionState {
 }
 
 export const EMPTY_STATE: DistributionState = {
-  actor: null, developers: [], members: [], developerKyc: [], projects: [], units: [], brokers: [], access: [],
+  actor: null, developers: [], members: [], developerKyc: [], projects: [], photosReady: false, units: [], brokers: [], access: [],
   leads: [], reservations: [], sales: [], commissions: [], activity: [],
 };
 

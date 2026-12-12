@@ -1,10 +1,13 @@
 import { useMemo, useState } from "react";
 import { StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Download, FileSpreadsheet, Link2, Pencil, Plus, Send, Trash2 } from "lucide-react-native";
+import { CircleDollarSign, Download, FileSpreadsheet, Images, LayoutGrid, Link2, Pencil, Plus, Send, Trash2 } from "lucide-react-native";
 import { planSummary, usd, usdCompact } from "../../../../features/distribution/format";
 import { inventorySummary, projectUnits } from "../../../../features/distribution/selectors";
 import { openCollateral, sharePaymentPlans, sharePriceList } from "../../../../features/distribution/share";
+import { PhotoManager } from "../../../../features/distribution/PhotoManager";
+import { projectImages } from "../../../../features/distribution/projectImages";
+import { ProjectGallery } from "../../../../features/distribution/ProjectGallery";
 import { useDistribution } from "../../../../features/distribution/store";
 import type { CollateralKind, UnitStatus } from "../../../../features/distribution/types";
 import {
@@ -24,6 +27,7 @@ export default function DeveloperProjectScreen() {
   const [query, setQuery] = useState("");
   const [planOpen, setPlanOpen] = useState(false);
   const [collateralOpen, setCollateralOpen] = useState(false);
+  const [photosOpen, setPhotosOpen] = useState(false);
 
   const canManage =
     !!project && (state.actor?.role === "admin" || (state.actor?.role === "developer" && state.actor.developerId === project.developerId));
@@ -37,6 +41,7 @@ export default function DeveloperProjectScreen() {
   }
 
   const summary = inventorySummary(units);
+  const hasPictures = projectImages(project).length > 0;
   const approvedBrokers = state.brokers.filter((b) => b.status === "approved");
   const shown = units.filter(
     (u) => (filter === "all" || u.status === filter) && (!query.trim() || u.code.toLowerCase().includes(query.trim().toLowerCase())),
@@ -54,9 +59,20 @@ export default function DeveloperProjectScreen() {
       backTo="/distribution/developer"
       right={<StatusBadge status={project.status} />}
     >
+      <ProjectGallery project={project} />
+      {hasPictures ? (
+        <Button
+          variant="secondary"
+          icon={Images}
+          label={photosOpen ? "Done" : "Add or edit pictures"}
+          onPress={() => setPhotosOpen((v) => !v)}
+        />
+      ) : null}
+      {photosOpen || !hasPictures ? <PhotoManager project={project} /> : null}
+
       <StatGrid>
-        <Stat label="Units" value={summary.total} />
-        <Stat label="Available value" value={usdCompact(summary.availableValueUsd)} tone="green" hint={`${summary.byStatus.available} units`} />
+        <Stat icon={LayoutGrid} label="Units" value={summary.total} />
+        <Stat icon={CircleDollarSign} label="Available value" value={usdCompact(summary.availableValueUsd)} tone="green" hint={`${summary.byStatus.available} units`} />
       </StatGrid>
       <Card><InventoryBar byStatus={summary.byStatus} total={summary.total} /></Card>
 

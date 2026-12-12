@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { ChevronRight, Clock, UserPlus } from "lucide-react-native";
+import { Building2, ChevronRight, CircleDollarSign, Clock, FileCheck2, UserPlus, Users } from "lucide-react-native";
 import { relativeTime, shortDate, usd, usdCompact } from "../../../features/distribution/format";
 import { brokerPerformance, brokerProjects, brokerUnits } from "../../../features/distribution/selectors";
+import { ProjectCover } from "../../../features/distribution/ProjectGallery";
 import { useDistribution } from "../../../features/distribution/store";
 import type { LeadStatus } from "../../../features/distribution/types";
 import {
@@ -55,10 +56,10 @@ export default function BrokerDashboard() {
   return (
     <DScreen eyebrow="Broker Dashboard" title={broker.agency} subtitle={`${broker.contactName} · ${broker.city}`}>
       <StatGrid>
-        <Stat label="Authorised projects" value={projects.length} />
-        <Stat label="Active buyers" value={perf.activeLeads} hint={`${leads.length} registered`} />
-        <Stat label="Bookings" value={perf.booked + perf.sold} hint={pending ? `${pending} awaiting developer` : undefined} tone="blue" />
-        <Stat label="Commission earned" value={usdCompact(perf.commissionEarnedUsd + perf.commissionPaidUsd)} hint={`${usdCompact(perf.commissionPendingUsd)} pending`} tone="green" />
+        <Stat icon={Building2} label="Authorised projects" value={projects.length} />
+        <Stat icon={Users} label="Active buyers" value={perf.activeLeads} hint={`${leads.length} registered`} />
+        <Stat icon={FileCheck2} label="Bookings" value={perf.booked + perf.sold} hint={pending ? `${pending} awaiting developer` : undefined} tone="blue" />
+        <Stat icon={CircleDollarSign} label="Commission earned" value={usdCompact(perf.commissionEarnedUsd + perf.commissionPaidUsd)} hint={`${usdCompact(perf.commissionPendingUsd)} pending`} tone="green" />
       </StatGrid>
 
       <Chips<Tab>
@@ -83,16 +84,16 @@ export default function BrokerDashboard() {
             const developer = state.developers.find((d) => d.id === p.developerId);
             return (
               <Card key={p.id} onPress={() => router.push(`/distribution/project/${p.id}` as any)}>
-                <View style={[styles.accent, { backgroundColor: p.accentColor }]} />
+                <ProjectCover project={p} />
                 <Row style={{ justifyContent: "space-between" }}>
-                  <Strong style={{ flex: 1 }}>{p.name}</Strong>
+                  <Strong style={{ flex: 1, fontSize: 17 }}>{p.name}</Strong>
                   <ChevronRight size={18} color={C.faint} />
                 </Row>
                 <Muted>{developer?.name} · {p.district}, {p.city}, {p.country}</Muted>
-                <Row style={{ marginTop: 10, justifyContent: "space-between" }}>
+                <Row style={{ marginTop: 10, flexWrap: "wrap" }}>
                   <Text style={styles.metric}>{available.length} available</Text>
                   <Text style={styles.metric}>{from ? `from ${usd(from)}` : "—"}</Text>
-                  <Text style={[styles.metric, { color: "#15803D" }]}>{p.commissionRate}% commission</Text>
+                  <Text style={[styles.metric, { color: "#15803D", backgroundColor: "#DCFCE7" }]}>{p.commissionRate}% commission</Text>
                 </Row>
               </Card>
             );
@@ -188,7 +189,9 @@ export default function BrokerDashboard() {
 }
 
 const styles = StyleSheet.create({
-  accent: { position: "absolute", left: 0, top: 14, bottom: 14, width: 4, borderTopRightRadius: 4, borderBottomRightRadius: 4 },
-  metric: { fontSize: 12, color: C.text, fontWeight: "600" },
+  metric: {
+    fontSize: 12, color: C.primary, fontWeight: "600", backgroundColor: C.primarySoft,
+    paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, overflow: "hidden",
+  },
   protected: { fontSize: 11, color: "#0F766E", fontWeight: "600", marginTop: 4 },
 });

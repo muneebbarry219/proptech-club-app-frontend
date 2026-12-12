@@ -5,6 +5,7 @@ import { CalendarClock, Save, Send, Share2, UserPlus } from "lucide-react-native
 import { paymentSchedule, pkrIndicative, relativeTime, shortDate, usd } from "../../../features/distribution/format";
 import { brokerCanSeeUnit } from "../../../features/distribution/logic";
 import { shareUnitSheet } from "../../../features/distribution/share";
+import { ProjectGallery } from "../../../features/distribution/ProjectGallery";
 import { useDistribution } from "../../../features/distribution/store";
 import { UNIT_STATUSES, type UnitStatus } from "../../../features/distribution/types";
 import {
@@ -97,6 +98,8 @@ export default function UnitScreen() {
         <KV label="Handover" value={project.handover} />
         {isManager && unit.externalRef ? <KV label="Developer ref." value={unit.externalRef} /> : null}
       </Card>
+
+      <ProjectGallery project={project} compact />
 
       <Section title="Floor plan">
         <FloorPlan bedrooms={unit.bedrooms} areaSqm={unit.areaSqm} accent={project.accentColor} />

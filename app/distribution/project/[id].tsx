@@ -5,6 +5,7 @@ import { FileText, Link2, Table2 } from "lucide-react-native";
 import { planSummary, usd } from "../../../features/distribution/format";
 import { brokerUnits, inventorySummary } from "../../../features/distribution/selectors";
 import { openCollateral, sharePaymentPlans, sharePriceList } from "../../../features/distribution/share";
+import { ProjectGallery } from "../../../features/distribution/ProjectGallery";
 import { useDistribution } from "../../../features/distribution/store";
 import {
   C, Card, Chips, DScreen, Empty, InventoryBar, KV, Muted, Row, Section, StatusBadge, Strong, UNIT_STATUS_COLOR,
@@ -36,6 +37,8 @@ export default function BrokerProjectScreen() {
 
   return (
     <DScreen eyebrow={developer?.name} title={project.name} subtitle={`${project.district}, ${project.city}, ${project.country}`} backTo="/distribution/broker">
+      <ProjectGallery project={project} />
+
       <Card style={{ backgroundColor: project.accentColor, gap: 6 }}>
         <Text style={styles.heroText}>{project.description}</Text>
         <Text style={styles.heroMeta}>Handover {project.handover} · Your commission {project.commissionRate}% · Prices in USD</Text>

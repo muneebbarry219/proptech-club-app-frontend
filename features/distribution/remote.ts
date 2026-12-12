@@ -12,7 +12,7 @@ import {
 } from "./logic";
 import type {
   ActivityEntry, Broker, BrokerStatus, Collateral, CollateralKind, Commission, Developer, DeveloperKyc, DeveloperMember,
-  DeveloperStatus, DistributionState, Lead, LeadStatus, PaymentPlan, Project, ProjectAccess, Reservation, Sale, Unit, UnitStatus,
+  DeveloperStatus, DistributionState, Lead, LeadStatus, PaymentPlan, Project, ProjectAccess, ProjectPhoto, Reservation, Sale, Unit, UnitStatus,
 } from "./types";
 
 export type ApiFetch = (path: string, options?: RequestInit) => Promise<Response>;
@@ -30,14 +30,16 @@ const PAGE = 1000;
 const MAX_IMPORT_ROWS = 5000;
 const ACCENTS = ["#0E7C86", "#8A4B2A", "#3559A8", "#5B6B2E", "#7A3E8E", "#B0452F"];
 
+export const MAX_PHOTOS = 40;
+
 // ── HTTP ──────────────────────────────────────────────────────
 
 function friendlyError(status: number, body: any): string {
   const msg: string = body?.message ?? body?.error_description ?? body?.msg ?? body?.error ?? "";
   if (status === 401) return "Your session has expired. Please sign in again.";
-  if (/bucket not found/i.test(msg)) return "Document upload is not set up yet. Run the developer documents SQL in Supabase.";
+  if (/bucket not found/i.test(msg)) return "File upload is not set up yet. Run the latest SQL from supabase/migrations in Supabase.";
   if (/payload too large|exceeded the maximum allowed size/i.test(msg)) return "The file is larger than 10 MB.";
-  if (/mime type .* is not supported/i.test(msg)) return "Choose a PDF, JPG, PNG or WEBP file.";
+  if (/mime type .* is not supported/i.test(msg)) return "This file type is not allowed. Use JPG, PNG or WEBP (PDF for documents).";
   if (body?.code === "PGRST205" || body?.code === "42P01" || /could not find the (table|function)/i.test(msg)) {
     return "The distribution database is not set up yet. Run the distribution migration in Supabase.";
   }
@@ -87,12 +89,17 @@ const toPlan = (r: any): PaymentPlan => ({
 const toCollateral = (r: any): Collateral => ({ id: r.id, title: r.title, kind: r.kind as CollateralKind, url: r.url });
 const byCreated = (a: any, b: any) => String(a.created_at).localeCompare(String(b.created_at));
 
-const toProject = (r: any): Project => ({
+const toPhoto = (r: any): ProjectPhoto => ({
+  id: r.id, path: r.path, caption: r.caption, category: r.category, focusY: num(r.focus_y), sortOrder: num(r.sort_order),
+});
+
+const toProject = (r: any, photos: ProjectPhoto[] = []): Project => ({
   id: r.id, developerId: r.developer_id, name: r.name, city: r.city, country: r.country, district: r.district,
   description: r.description, handover: r.handover, commissionRate: num(r.commission_rate), status: r.status,
   accentColor: r.accent_color, amenities: r.amenities ?? [],
   paymentPlans: [...(r.dist_payment_plans ?? [])].sort(byCreated).map(toPlan),
   collateral: [...(r.dist_collateral ?? [])].sort(byCreated).map(toCollateral),
+  photos,
   createdAt: r.created_at,
 });
 const toUnit = (r: any): Unit => ({
@@ -139,13 +146,18 @@ export async function loadState(apiFetch: ApiFetch, userId: string): Promise<{ d
   // Release expired 72h holds first so everyone sees current availability.
   await call(apiFetch, "/rpc/dist_expire_holds", { method: "POST", body: "{}" });
 
-  const [admins, members, developers, kyc, projects, units, brokers, access, leads, reservations, sales, commissions, activity] =
+  const [admins, members, developers, kyc, photos, projects, units, brokers, access, leads, reservations, sales, commissions, activity] =
     await Promise.all([
       call<any[]>(apiFetch, "/dist_admins?select=user_id"),
       call<any[]>(apiFetch, "/dist_developer_members?select=developer_id,user_id"),
       call<any[]>(apiFetch, "/dist_developers?select=*&order=name"),
       // Optional until the developer-verification migration has been run.
       call<any[]>(apiFetch, "/dist_developer_kyc?select=*").catch(() => [] as any[]),
+      // null until the project pictures migration has been run; any other failure is a real error.
+      fetchAll<any>(apiFetch, "/dist_project_images?select=*&order=sort_order,created_at,id").catch((e: Error) => {
+        if (/not set up yet/.test(e.message)) return null;
+        throw e;
+      }),
       fetchAll<any>(apiFetch, "/dist_projects?select=*,dist_payment_plans(*),dist_collateral(*)&order=created_at.desc"),
       fetchAll<any>(apiFetch, "/dist_units?select=*&order=code"),
       fetchAll<any>(apiFetch, "/dist_brokers?select=*&order=applied_at.desc"),
@@ -184,7 +196,8 @@ export async function loadState(apiFetch: ApiFetch, userId: string): Promise<{ d
       developers: developers.map(toDeveloper),
       members: memberRows,
       developerKyc: kyc.map(toKyc),
-      projects: projects.map(toProject),
+      projects: projects.map((p: any) => toProject(p, (photos ?? []).filter((i) => i.project_id === p.id).map(toPhoto))),
+      photosReady: photos !== null,
       units: units.map(toUnit),
       brokers: brokerRows,
       access: access.map((a: any): ProjectAccess => ({ projectId: a.project_id, brokerId: a.broker_id, grantedAt: a.granted_at })),
@@ -201,10 +214,14 @@ export async function loadState(apiFetch: ApiFetch, userId: string): Promise<{ d
 
 export type DistApi = ReturnType<typeof createApi>;
 
-/** A verification file chosen on the device (see documentFile.ts). */
+/** A file chosen on the device (see documentFile.ts and photoFile.ts). */
 export type UploadFile = { name: string; mimeType: string; bytes: Uint8Array };
 
+export type NewPhoto = { file: UploadFile; caption: string; category: ProjectPhoto["category"]; focusY?: number };
+
 const KYC_BUCKET = "dist-kyc";
+export const PHOTO_BUCKET = "project-images";
+const PHOTO_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 /** storageUrl: "<SUPABASE_URL>/storage/v1", for verification document uploads. */
 export function createApi(apiFetch: ApiFetch, getState: () => DistributionState, getMe: () => Me | null, storageUrl = "") {
@@ -230,6 +247,10 @@ export function createApi(apiFetch: ApiFetch, getState: () => DistributionState,
     });
     return path;
   };
+  const photoFileUrl = (path: string) => `${storageUrl}/object/${PHOTO_BUCKET}/${encodePath(path)}`;
+  /** Best effort: a leftover file is harmless, so a failed clean-up must not hide the real result. */
+  const deletePhotoFiles = (paths: string[]) =>
+    Promise.all(paths.map((path) => call(apiFetch, photoFileUrl(path), { method: "DELETE" }).catch(() => null)));
   const fail = (message: string | null) => {
     if (message) throw new Error(message);
   };
@@ -286,6 +307,53 @@ export function createApi(apiFetch: ApiFetch, getState: () => DistributionState,
 
     async removeCollateral(_projectId: string, collateralId: string) {
       await mustChange("DELETE", `/dist_collateral?id=${eq(collateralId)}`);
+    },
+
+    // Pictures
+    /** Uploads all pictures, then saves them in one insert: either every picture is added or none is. */
+    async addPhotos(projectId: string, photos: NewPhoto[]) {
+      if (!photos.length) return;
+      const current = getState().projects.find((p) => p.id === projectId)?.photos ?? [];
+      if (current.length + photos.length > MAX_PHOTOS) throw new Error(`A project can have at most ${MAX_PHOTOS} pictures.`);
+      const first = Math.max(-1, ...current.map((p) => p.sortOrder)) + 1;
+      const stamp = Date.now().toString(36);
+      const uploaded: string[] = [];
+      try {
+        const rows: Record<string, unknown>[] = [];
+        for (const [i, photo] of photos.entries()) {
+          const ext = PHOTO_EXT[photo.file.mimeType];
+          if (!ext) throw new Error(`${photo.file.name}: use a JPG, PNG or WEBP picture.`);
+          const path = `${projectId}/${stamp}-${i}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
+          await call(apiFetch, photoFileUrl(path), {
+            method: "POST",
+            body: photo.file.bytes as unknown as BodyInit,
+            headers: { "Content-Type": photo.file.mimeType, "Cache-Control": "max-age=31536000", "x-upsert": "false" },
+          });
+          uploaded.push(path);
+          rows.push({
+            project_id: projectId, path, caption: photo.caption.trim().slice(0, 80), category: photo.category,
+            focus_y: photo.focusY ?? 50, sort_order: first + i,
+          });
+        }
+        await call(apiFetch, "/dist_project_images", json("POST", rows));
+      } catch (e) {
+        await deletePhotoFiles(uploaded);
+        throw e;
+      }
+    },
+
+    async updatePhoto(photoId: string, input: Pick<ProjectPhoto, "caption" | "category">) {
+      await mustChange("PATCH", `/dist_project_images?id=${eq(photoId)}`, { caption: input.caption.trim().slice(0, 80), category: input.category });
+    },
+
+    async setCoverPhoto(projectId: string, photoId: string) {
+      const orders = (getState().projects.find((p) => p.id === projectId)?.photos ?? []).map((p) => p.sortOrder);
+      await mustChange("PATCH", `/dist_project_images?id=${eq(photoId)}`, { sort_order: Math.min(0, ...orders) - 1 });
+    },
+
+    async removePhoto(photo: Pick<ProjectPhoto, "id" | "path">) {
+      await mustChange("DELETE", `/dist_project_images?id=${eq(photo.id)}`);
+      await deletePhotoFiles([photo.path]);
     },
 
     // Inventory
