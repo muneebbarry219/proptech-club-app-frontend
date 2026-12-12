@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useDistribution } from "../../../features/distribution/store";
-import { Button, Card, DScreen, Empty, Field, Muted, handled } from "../../../features/distribution/ui";
+import type { Currency } from "../../../features/distribution/types";
+import { Button, Card, Chips, DScreen, Empty, Field, Muted, Strong, handled } from "../../../features/distribution/ui";
 
 export default function ProjectFormScreen() {
   const { id, developerId: developerParam } = useLocalSearchParams<{ id?: string; developerId?: string }>();
@@ -18,6 +19,7 @@ export default function ProjectFormScreen() {
   const [country, setCountry] = useState(existing?.country ?? "");
   const [handover, setHandover] = useState(existing?.handover ?? "");
   const [commission, setCommission] = useState(String(existing?.commissionRate ?? 4));
+  const [currency, setCurrency] = useState<Currency>(existing?.currency ?? "USD");
   const [description, setDescription] = useState(existing?.description ?? "");
   const [amenities, setAmenities] = useState(existing?.amenities.join(", ") ?? "");
 
@@ -37,6 +39,8 @@ export default function ProjectFormScreen() {
       country: country.trim(),
       handover: handover.trim() || "TBC",
       commissionRate: Number(commission.replace(/[^\d.]/g, "")),
+      // Only sent when it changes, so saving works before the currency migration is run.
+      ...(currency !== (existing?.currency ?? "USD") ? { currency } : {}),
       description: description.trim(),
       amenities: amenities.split(",").map((a) => a.trim()).filter(Boolean),
     };
@@ -56,7 +60,12 @@ export default function ProjectFormScreen() {
         <Field label="City" value={city} onChangeText={setCity} />
         <Field label="Country" value={country} onChangeText={setCountry} />
         <Field label="Expected handover" value={handover} onChangeText={setHandover} placeholder="e.g. Q4 2028" />
-        <Field label="Broker commission (%)" value={commission} onChangeText={setCommission} keyboardType="numeric" hint="Paid to the broker on each confirmed sale, % of USD unit price." />
+        <Strong>Price currency</Strong>
+        <Chips value={currency} onChange={setCurrency} options={[{ value: "USD", label: "USD ($)" }, { value: "PKR", label: "PKR (Rs)" }]} />
+        {existing && currency !== existing.currency ? (
+          <Muted>Existing unit prices are not converted. Update them after changing the currency.</Muted>
+        ) : null}
+        <Field label="Broker commission (%)" value={commission} onChangeText={setCommission} keyboardType="numeric" hint={`Paid to the broker on each confirmed sale, % of the unit price in ${currency}.`} />
         <Field label="Description" value={description} onChangeText={setDescription} multiline />
         <Field label="Amenities" value={amenities} onChangeText={setAmenities} placeholder="Pool, Gym, Concierge" hint="Comma separated." />
       </Card>

@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { ChevronRight, Clock, UserPlus } from "lucide-react-native";
-import { relativeTime, shortDate, usd, usdCompact } from "../../../features/distribution/format";
+import { Building2, ChevronRight, CircleDollarSign, Clock, FileCheck2, UserPlus, Users } from "lucide-react-native";
+import { money, moneyCompact, relativeTime, shortDate, usd, usdCompact } from "../../../features/distribution/format";
+import { CoverPill } from "../../../features/distribution/media";
+import { ProjectCollage } from "../../../features/distribution/ProjectGallery";
 import { brokerPerformance, brokerProjects, brokerUnits } from "../../../features/distribution/selectors";
 import { useDistribution } from "../../../features/distribution/store";
 import type { LeadStatus } from "../../../features/distribution/types";
@@ -41,6 +43,13 @@ export default function BrokerDashboard() {
           </Muted>
           <StatusBadge status={broker.status} />
         </Card>
+        {broker.status === "pending" || broker.status === "rejected" ? (
+          <Button
+            label={broker.status === "rejected" ? "Correct and resend application" : "Check or update my details"}
+            variant="secondary"
+            onPress={() => router.push("/distribution/broker/register" as any)}
+          />
+        ) : null}
       </DScreen>
     );
   }
@@ -55,10 +64,10 @@ export default function BrokerDashboard() {
   return (
     <DScreen eyebrow="Broker Dashboard" title={broker.agency} subtitle={`${broker.contactName} · ${broker.city}`}>
       <StatGrid>
-        <Stat label="Authorised projects" value={projects.length} />
-        <Stat label="Active buyers" value={perf.activeLeads} hint={`${leads.length} registered`} />
-        <Stat label="Bookings" value={perf.booked + perf.sold} hint={pending ? `${pending} awaiting developer` : undefined} tone="blue" />
-        <Stat label="Commission earned" value={usdCompact(perf.commissionEarnedUsd + perf.commissionPaidUsd)} hint={`${usdCompact(perf.commissionPendingUsd)} pending`} tone="green" />
+        <Stat icon={Building2} label="Authorised projects" value={projects.length} />
+        <Stat icon={Users} label="Active buyers" value={perf.activeLeads} hint={`${leads.length} registered`} />
+        <Stat icon={FileCheck2} label="Bookings" value={perf.booked + perf.sold} hint={pending ? `${pending} awaiting developer` : undefined} tone="blue" />
+        <Stat icon={CircleDollarSign} label="Commission earned" value={usdCompact(perf.commissionEarnedUsd + perf.commissionPaidUsd)} hint={`${usdCompact(perf.commissionPendingUsd)} pending`} tone="green" />
       </StatGrid>
 
       <Chips<Tab>
@@ -82,17 +91,21 @@ export default function BrokerDashboard() {
             const from = available.length ? Math.min(...available.map((u) => u.priceUsd)) : null;
             const developer = state.developers.find((d) => d.id === p.developerId);
             return (
-              <Card key={p.id} onPress={() => router.push(`/distribution/project/${p.id}` as any)}>
-                <View style={[styles.accent, { backgroundColor: p.accentColor }]} />
-                <Row style={{ justifyContent: "space-between" }}>
-                  <Strong style={{ flex: 1 }}>{p.name}</Strong>
-                  <ChevronRight size={18} color={C.faint} />
-                </Row>
-                <Muted>{developer?.name} · {p.district}, {p.city}, {p.country}</Muted>
-                <Row style={{ marginTop: 10, justifyContent: "space-between" }}>
+              <Card key={p.id} style={styles.projectCard} onPress={() => router.push(`/distribution/project/${p.id}` as any)}>
+                <ProjectCollage project={p}>
+                  <Row style={{ justifyContent: "space-between", alignItems: "flex-end" }}>
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <Text style={styles.coverTitle} numberOfLines={1}>{p.name}</Text>
+                      <Text style={styles.coverSub} numberOfLines={1}>{developer?.name} · {p.district || p.city}</Text>
+                    </View>
+                    {from !== null ? <CoverPill tone="light">from {moneyCompact(from, p.currency)}</CoverPill> : null}
+                  </Row>
+                </ProjectCollage>
+                <Row style={styles.projectMeta}>
                   <Text style={styles.metric}>{available.length} available</Text>
-                  <Text style={styles.metric}>{from ? `from ${usd(from)}` : "—"}</Text>
+                  <Text style={styles.metricMuted}>{p.city}, {p.country}</Text>
                   <Text style={[styles.metric, { color: "#15803D" }]}>{p.commissionRate}% commission</Text>
+                  <ChevronRight size={16} color={C.faint} />
                 </Row>
               </Card>
             );
@@ -143,7 +156,7 @@ export default function BrokerDashboard() {
             return (
               <Card key={r.id} onPress={unit ? () => router.push(`/distribution/unit/${unit.id}` as any) : undefined}>
                 <Row style={{ justifyContent: "space-between" }}>
-                  <Strong>{unit?.code} · {usd(unit?.priceUsd ?? 0)}</Strong>
+                  <Strong>{unit?.code} · {money(unit?.priceUsd ?? 0, project?.currency)}</Strong>
                   <StatusBadge status={sale ? sale.stage : r.status} label={sale ? (sale.stage === "booked" ? "reserved" : sale.stage) : r.status === "requested" ? "awaiting developer" : r.status} />
                 </Row>
                 <Muted>{project?.name} · for {lead?.fullName}</Muted>
@@ -171,13 +184,14 @@ export default function BrokerDashboard() {
           {commissions.map((c) => {
             const sale = state.sales.find((s) => s.id === c.saleId);
             const unit = state.units.find((u) => u.id === sale?.unitId);
+            const currency = state.projects.find((p) => p.id === sale?.projectId)?.currency;
             return (
               <Card key={c.id}>
                 <Row style={{ justifyContent: "space-between" }}>
-                  <Strong>{usd(c.amountUsd)}</Strong>
+                  <Strong>{money(c.amountUsd, currency)}</Strong>
                   <StatusBadge status={c.status} label={c.status === "earned" ? "payable" : c.status} />
                 </Row>
-                <Muted>{unit?.code} · {c.ratePct}% of {usd(sale?.priceUsd ?? 0)}{c.paidAt ? ` · paid ${shortDate(c.paidAt)}` : ""}</Muted>
+                <Muted>{unit?.code} · {c.ratePct}% of {money(sale?.priceUsd ?? 0, currency)}{c.paidAt ? ` · paid ${shortDate(c.paidAt)}` : ""}</Muted>
               </Card>
             );
           })}
@@ -190,5 +204,10 @@ export default function BrokerDashboard() {
 const styles = StyleSheet.create({
   accent: { position: "absolute", left: 0, top: 14, bottom: 14, width: 4, borderTopRightRadius: 4, borderBottomRightRadius: 4 },
   metric: { fontSize: 12, color: C.text, fontWeight: "600" },
+  metricMuted: { fontSize: 12, color: C.muted, flex: 1, textAlign: "center" },
+  projectCard: { padding: 0, overflow: "hidden" },
+  projectMeta: { justifyContent: "space-between", paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
+  coverTitle: { color: "#fff", fontSize: 19, fontWeight: "800", letterSpacing: -0.2 },
+  coverSub: { color: "rgba(255,255,255,0.85)", fontSize: 12, fontWeight: "500" },
   protected: { fontSize: 11, color: "#0F766E", fontWeight: "600", marginTop: 4 },
 });

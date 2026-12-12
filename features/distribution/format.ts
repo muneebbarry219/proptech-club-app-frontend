@@ -1,4 +1,4 @@
-import type { PaymentPlan } from "./types";
+import type { Currency, PaymentPlan } from "./types";
 
 /** Reservation hold: how long a unit stays "blocked" waiting for developer approval. */
 export const RESERVATION_HOLD_HOURS = 72;
@@ -9,6 +9,20 @@ export const LEAD_PROTECTION_DAYS = 90;
  * USD remains the contract currency; keep this rate current.
  */
 export const INDICATIVE_PKR_PER_USD = 280;
+
+/** City picked on the signup profile, used to prefill verification forms. */
+export function cityFromLocation(location?: string | null): string {
+  const map: Record<string, string> = { karachi: "Karachi", lahore: "Lahore", islamabad: "Islamabad" };
+  return location ? map[location] ?? "" : "";
+}
+
+/** Country implied by the signup location. */
+export function countryFromLocation(location?: string | null): string {
+  if (location === "uae") return "United Arab Emirates";
+  if (location === "ksa") return "Saudi Arabia";
+  if (location === "karachi" || location === "lahore" || location === "islamabad") return "Pakistan";
+  return "";
+}
 
 function groupThousands(value: number) {
   const [whole, fraction] = Math.abs(value).toFixed(0).split(".");
@@ -26,6 +40,30 @@ export function usdCompact(value: number) {
   if (abs >= 1_000_000) return `$${(value / 1_000_000).toFixed(abs >= 10_000_000 ? 0 : 1)}M`;
   if (abs >= 1_000) return `$${Math.round(value / 1_000)}K`;
   return usd(value);
+}
+
+/** Trims trailing zeros: 6.50 → "6.5", 7.00 → "7". */
+function short(value: number, digits: number) {
+  return String(Number(value.toFixed(digits)));
+}
+
+/** A price in the project's currency: $214,500 or PKR 65,000,000. */
+export function money(value: number, currency: Currency = "USD") {
+  return currency === "PKR" ? `PKR ${groupThousands(Math.round(value))}` : usd(value);
+}
+
+/** Compact price: $1.2M, or PKR 6.5 Cr / PKR 45 Lac. */
+export function moneyCompact(value: number, currency: Currency = "USD") {
+  if (currency !== "PKR") return usdCompact(value);
+  const abs = Math.abs(value);
+  if (abs >= 10_000_000) return `PKR ${short(value / 10_000_000, 2)} Cr`;
+  if (abs >= 100_000) return `PKR ${short(value / 100_000, 1)} Lac`;
+  return money(value, "PKR");
+}
+
+/** Converts to USD for totals that mix projects, at the indicative rate. */
+export function toUsd(value: number, currency: Currency = "USD") {
+  return currency === "PKR" ? value / INDICATIVE_PKR_PER_USD : value;
 }
 
 export function pkrIndicative(valueUsd: number) {

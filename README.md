@@ -197,6 +197,10 @@ All database changes are SQL files in `supabase/migrations/`, named `YYYYMMDDHHM
 | `20261211000000_one_role_per_account` | Triggers that stop a user holding both developer and broker roles |
 | `20261212000000_remove_applications` | Admin removal of pending or rejected applications |
 | `20261213000000_developer_documents` | NTN / CNIC file paths, the `dist-kyc` storage bucket and its policies |
+| `20261214000000_signup_category_and_report` | `profiles.category` (the exact signup category) and `admin_signup_report()` for the admin Signups screen |
+| `20261215000000_sync_app_brokers` | Every app member who signs up as Broker / Consultant joins the broker network as pending (existing ones imported once); brokers edit their own pending application; admin bulk approval. Run after `20261214…`. |
+| `20261216000000_project_currency` | Each project is priced in USD (default) or PKR. Unit prices, sales and commissions are stored in the project's currency (columns keep their `_usd` names); totals that mix projects are converted to USD at the indicative rate. |
+| `20261217000000_project_media` | Project photos, floor plans and location maps: public `dist-media` storage bucket (upload and delete by the project's developer team or admins) and the `dist_project_media` table. The first photo is the cover; a floor plan captioned like a unit's tower or type ("Tower A", "Type B") shows on that unit. |
 
 **Setting up a new Supabase project.** Run the migrations in order in the SQL editor, or use `supabase db push` with the Supabase CLI. For a database that already has the distribution platform migration, `supabase/manual/developer_setup_all_in_one.sql` applies the four later migrations in one transaction. It is safe to run more than once.
 

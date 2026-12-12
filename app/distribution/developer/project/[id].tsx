@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
 import { StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Download, FileSpreadsheet, Link2, Pencil, Plus, Send, Trash2 } from "lucide-react-native";
-import { planSummary, usd, usdCompact } from "../../../../features/distribution/format";
+import { Archive, CircleDollarSign, Download, FileSpreadsheet, LayoutGrid, Link2, Pencil, Plus, Send, Trash2 } from "lucide-react-native";
+import { money, moneyCompact, planSummary } from "../../../../features/distribution/format";
+import { CoverPill, MediaManager, ProjectCover, coverOf } from "../../../../features/distribution/media";
+import { ProjectGallery } from "../../../../features/distribution/ProjectGallery";
 import { inventorySummary, projectUnits } from "../../../../features/distribution/selectors";
 import { openCollateral, sharePaymentPlans, sharePriceList } from "../../../../features/distribution/share";
 import { useDistribution } from "../../../../features/distribution/store";
@@ -42,6 +44,11 @@ export default function DeveloperProjectScreen() {
     (u) => (filter === "all" || u.status === filter) && (!query.trim() || u.code.toLowerCase().includes(query.trim().toLowerCase())),
   );
 
+  const isAdmin = state.actor?.role === "admin";
+  const unitIds = new Set(units.map((u) => u.id));
+  const hasHistory =
+    state.sales.some((s) => s.projectId === project.id) || state.reservations.some((r) => unitIds.has(r.unitId));
+
   const setStatus = (status: "active" | "draft" | "archived") =>
     act((api) => api.updateProject(project.id, { status }), status === "active" ? "Published to brokers" : undefined,
       status === "active" ? "Brokers with access can now see available units." : undefined);
@@ -54,9 +61,18 @@ export default function DeveloperProjectScreen() {
       backTo="/distribution/developer"
       right={<StatusBadge status={project.status} />}
     >
+      <ProjectCover project={project} height={200} radius={20}>
+        <Row style={{ gap: 6, flexWrap: "wrap" }}>
+          <CoverPill>{project.currency} · Handover {project.handover || "TBC"}</CoverPill>
+          {!coverOf(project) ? <CoverPill tone="light">Add photos below</CoverPill> : null}
+        </Row>
+        <Text style={styles.heroTitle} numberOfLines={1}>{project.name}</Text>
+        <Text style={styles.heroPlace} numberOfLines={1}>{[project.district, project.city, project.country].filter(Boolean).join(", ")}</Text>
+      </ProjectCover>
+
       <StatGrid>
-        <Stat label="Units" value={summary.total} />
-        <Stat label="Available value" value={usdCompact(summary.availableValueUsd)} tone="green" hint={`${summary.byStatus.available} units`} />
+        <Stat icon={LayoutGrid} label="Units" value={summary.total} />
+        <Stat icon={CircleDollarSign} label="Available value" value={moneyCompact(summary.availableValueUsd, project.currency)} tone="green" hint={`${summary.byStatus.available} units`} />
       </StatGrid>
       <Card><InventoryBar byStatus={summary.byStatus} total={summary.total} /></Card>
 
@@ -77,6 +93,14 @@ export default function DeveloperProjectScreen() {
       ) : (
         <Button variant="secondary" label="Re-activate project" onPress={() => setStatus("active")} />
       )}
+
+      <ProjectGallery project={project} />
+
+      <Section title="Manage pictures">
+        <Card>
+          <MediaManager project={project} />
+        </Card>
+      </Section>
 
       <Section title="Payment plans" action={<Button small variant="ghost" icon={Plus} label="Add" onPress={() => setPlanOpen((v) => !v)} />}>
         {planOpen ? <PlanForm onSave={async (plan) => { if (await act((api) => api.savePaymentPlan(project.id, plan))) setPlanOpen(false); }} /> : null}
@@ -166,7 +190,7 @@ export default function DeveloperProjectScreen() {
                     <Muted>{u.unitType} · {u.areaSqm} m² · {u.view}{allocated ? ` · ⟶ ${allocated}` : ""}</Muted>
                   </View>
                   <View style={{ alignItems: "flex-end", gap: 3 }}>
-                    <Text style={styles.price}>{usd(u.priceUsd)}</Text>
+                    <Text style={styles.price}>{money(u.priceUsd, project.currency)}</Text>
                     <StatusBadge status={u.status} />
                   </View>
                 </TouchableOpacity>
@@ -174,6 +198,49 @@ export default function DeveloperProjectScreen() {
             })}
           </Card>
         )}
+      </Section>
+
+      <Section title="Remove project">
+        <Card style={{ gap: 10 }}>
+          {project.status !== "archived" ? (
+            <>
+              <Muted>Archiving hides the project from all brokers. Its units, bookings and commissions stay on record, and you can re-activate it later.</Muted>
+              <Button
+                variant="secondary"
+                icon={Archive}
+                label="Archive project"
+                onPress={() =>
+                  confirmAction("Archive this project?", `${project.name} will be hidden from brokers.`, "Archive", () => void setStatus("archived"))
+                }
+              />
+            </>
+          ) : (
+            <Muted>This project is archived and hidden from brokers.</Muted>
+          )}
+          {isAdmin ? (
+            hasHistory ? (
+              <Muted>It can't be deleted because it has reservations or sales. Archive it instead.</Muted>
+            ) : (
+              <Button
+                variant="danger"
+                icon={Trash2}
+                label="Delete project permanently"
+                onPress={() =>
+                  confirmAction(
+                    "Delete this project?",
+                    `${project.name}, its ${summary.total} units, payment plans, material and broker access will be deleted. This can't be undone.`,
+                    "Delete",
+                    async () => {
+                      if (await act((api) => api.deleteProject(project.id), "Project deleted")) {
+                        router.replace("/distribution/admin" as any);
+                      }
+                    },
+                  )
+                }
+              />
+            )
+          ) : null}
+        </Card>
       </Section>
     </DScreen>
   );
@@ -254,6 +321,8 @@ function CollateralForm({ onSave }: { onSave: (item: { title: string; kind: Coll
 }
 
 const styles = StyleSheet.create({
+  heroTitle: { color: "#fff", fontSize: 22, fontWeight: "800", letterSpacing: -0.3 },
+  heroPlace: { color: "rgba(255,255,255,0.88)", fontSize: 12, fontWeight: "500" },
   notice: { backgroundColor: "#FFFBEB", borderColor: "#FDE68A" },
   listRow: { paddingVertical: 9, borderBottomWidth: 0.5, borderBottomColor: C.border },
   rowTitle: { fontSize: 13, color: C.text, fontWeight: "600" },

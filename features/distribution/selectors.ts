@@ -1,5 +1,12 @@
+import { toUsd } from "./format";
 import { brokerCanSeeUnit, brokerHasProjectAccess } from "./logic";
-import type { Broker, DistributionState, Project, Unit, UnitStatus } from "./types";
+import type { Broker, Currency, DistributionState, Project, Unit, UnitStatus } from "./types";
+
+/** Looks up a project's currency (USD when unknown). */
+export function currencyOf(state: DistributionState): (projectId: string | null | undefined) => Currency {
+  const map = new Map(state.projects.map((p) => [p.id, p.currency]));
+  return (projectId) => (projectId ? map.get(projectId) : undefined) ?? "USD";
+}
 
 export interface InventorySummary {
   total: number;
@@ -8,14 +15,18 @@ export interface InventorySummary {
   soldValueUsd: number;
 }
 
-export function inventorySummary(units: Unit[]): InventorySummary {
+/**
+ * Unit counts and values. Values are in the units' own currency, so pass one
+ * project's units, or a `valueOf` that converts (e.g. to USD) when mixing projects.
+ */
+export function inventorySummary(units: Unit[], valueOf: (u: Unit) => number = (u) => u.priceUsd): InventorySummary {
   const byStatus: Record<UnitStatus, number> = { available: 0, blocked: 0, reserved: 0, sold: 0 };
   let availableValueUsd = 0;
   let soldValueUsd = 0;
   for (const u of units) {
     byStatus[u.status] += 1;
-    if (u.status === "available") availableValueUsd += u.priceUsd;
-    if (u.status === "sold") soldValueUsd += u.priceUsd;
+    if (u.status === "available") availableValueUsd += valueOf(u);
+    if (u.status === "sold") soldValueUsd += valueOf(u);
   }
   return { total: units.length, byStatus, availableValueUsd, soldValueUsd };
 }
@@ -53,12 +64,14 @@ export interface BrokerPerformance {
   conversionPct: number;
 }
 
-/** Performance for each broker; optionally limited to one developer's projects. */
+/** Performance for each broker; optionally limited to one developer's projects. Money is in USD (PKR converted). */
 export function brokerPerformance(state: DistributionState, developerId?: string): BrokerPerformance[] {
   const projectIds = new Set(
     state.projects.filter((p) => !developerId || p.developerId === developerId).map((p) => p.id),
   );
   const unitProject = new Map(state.units.map((u) => [u.id, u.projectId]));
+  const cur = currencyOf(state);
+  const saleProject = new Map(state.sales.map((s) => [s.id, s.projectId]));
 
   return state.brokers
     .filter((b) => b.status !== "rejected")
@@ -72,7 +85,8 @@ export function brokerPerformance(state: DistributionState, developerId?: string
       const sales = state.sales.filter((s) => s.brokerId === broker.id && projectIds.has(s.projectId) && s.stage !== "cancelled");
       const saleIds = new Set(sales.map((s) => s.id));
       const commissions = state.commissions.filter((c) => saleIds.has(c.saleId));
-      const sum = (status: string) => commissions.filter((c) => c.status === status).reduce((t, c) => t + c.amountUsd, 0);
+      const sum = (status: string) =>
+        commissions.filter((c) => c.status === status).reduce((t, c) => t + toUsd(c.amountUsd, cur(saleProject.get(c.saleId))), 0);
       const sold = sales.filter((s) => s.stage === "sold").length;
       return {
         broker,
@@ -82,7 +96,7 @@ export function brokerPerformance(state: DistributionState, developerId?: string
         reservationsRequested: reservations.length,
         booked: sales.filter((s) => s.stage === "booked").length,
         sold,
-        salesValueUsd: sales.reduce((t, s) => t + s.priceUsd, 0),
+        salesValueUsd: sales.reduce((t, s) => t + toUsd(s.priceUsd, cur(s.projectId)), 0),
         commissionPendingUsd: sum("pending"),
         commissionEarnedUsd: sum("earned"),
         commissionPaidUsd: sum("paid"),
@@ -109,6 +123,7 @@ export function cityReport(state: DistributionState): CityRow[] {
     return rows.get(city)!;
   };
   const brokerCity = new Map(state.brokers.map((b) => [b.id, b.city]));
+  const cur = currencyOf(state);
   for (const b of state.brokers) if (b.status === "approved") row(b.city).brokers += 1;
   for (const l of state.leads) row(l.brokerId ? brokerCity.get(l.brokerId) ?? l.city : l.city).leads += 1;
   for (const r of state.reservations) row(brokerCity.get(r.brokerId) ?? "Unknown").reservations += 1;
@@ -116,7 +131,7 @@ export function cityReport(state: DistributionState): CityRow[] {
     if (s.stage === "cancelled") continue;
     const r = row(brokerCity.get(s.brokerId) ?? "Unknown");
     r.sales += 1;
-    r.salesValueUsd += s.priceUsd;
+    r.salesValueUsd += toUsd(s.priceUsd, cur(s.projectId));
   }
   return [...rows.values()].sort((a, b) => b.salesValueUsd - a.salesValueUsd || b.leads - a.leads);
 }
@@ -128,7 +143,9 @@ export interface PipelineStage {
   valueUsd: number;
 }
 
+/** Pipeline counts and values; values are in USD (PKR converted). */
 export function salesPipeline(state: DistributionState, developerId?: string): PipelineStage[] {
+  const cur = currencyOf(state);
   const projectIds = new Set(state.projects.filter((p) => !developerId || p.developerId === developerId).map((p) => p.id));
   const units = new Map(state.units.map((u) => [u.id, u]));
   const inScope = (unitId: string) => projectIds.has(units.get(unitId)?.projectId ?? "");
@@ -139,9 +156,9 @@ export function salesPipeline(state: DistributionState, developerId?: string): P
   const sold = state.sales.filter((s) => s.stage === "sold" && projectIds.has(s.projectId));
   return [
     { key: "leads", label: "Open leads", count: openLeads.length, valueUsd: openLeads.reduce((t, l) => t + (l.budgetUsd ?? 0), 0) },
-    { key: "requested", label: "Reservation requested", count: requested.length, valueUsd: requested.reduce((t, r) => t + (units.get(r.unitId)?.priceUsd ?? 0), 0) },
-    { key: "booked", label: "Reserved / booked", count: booked.length, valueUsd: booked.reduce((t, s) => t + s.priceUsd, 0) },
-    { key: "sold", label: "Sold", count: sold.length, valueUsd: sold.reduce((t, s) => t + s.priceUsd, 0) },
+    { key: "requested", label: "Reservation requested", count: requested.length, valueUsd: requested.reduce((t, r) => { const u = units.get(r.unitId); return t + (u ? toUsd(u.priceUsd, cur(u.projectId)) : 0); }, 0) },
+    { key: "booked", label: "Reserved / booked", count: booked.length, valueUsd: booked.reduce((t, s) => t + toUsd(s.priceUsd, cur(s.projectId)), 0) },
+    { key: "sold", label: "Sold", count: sold.length, valueUsd: sold.reduce((t, s) => t + toUsd(s.priceUsd, cur(s.projectId)), 0) },
   ];
 }
 

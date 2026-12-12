@@ -1,9 +1,10 @@
 import { StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Check, FileCheck2, Plug, Plus, X } from "lucide-react-native";
-import { relativeTime, shortDate, usd, usdCompact } from "../../../features/distribution/format";
+import { Building2, Check, CircleDollarSign, Clock, FileCheck2, KeyRound, Plug, Plus, X } from "lucide-react-native";
+import { money, moneyCompact, relativeTime, shortDate, toUsd, usdCompact } from "../../../features/distribution/format";
+import { ProjectCollage } from "../../../features/distribution/ProjectGallery";
 import {
-  brokerPerformance, developerProjects, inventorySummary, pendingReservations, projectUnits, salesPipeline,
+  brokerPerformance, currencyOf, developerProjects, inventorySummary, pendingReservations, projectUnits, salesPipeline,
 } from "../../../features/distribution/selectors";
 import { useDistribution } from "../../../features/distribution/store";
 import {
@@ -70,7 +71,11 @@ export default function DeveloperDashboard() {
   const projects = developerProjects(state, developer.id);
   const projectIds = new Set(projects.map((p) => p.id));
   const units = state.units.filter((u) => projectIds.has(u.projectId));
-  const summary = inventorySummary(units);
+  const cur = currencyOf(state);
+  // One currency across the developer's projects is shown as is; a mix is totalled in USD.
+  const currencies = new Set(projects.map((p) => p.currency));
+  const totalCurrency = currencies.size === 1 ? [...currencies][0] : "USD";
+  const summary = inventorySummary(units, (u) => (totalCurrency === "USD" ? toUsd(u.priceUsd, cur(u.projectId)) : u.priceUsd));
   const pending = pendingReservations(state, developer.id);
   const booked = state.sales.filter((s) => s.stage === "booked" && projectIds.has(s.projectId));
   const pipeline = salesPipeline(state, developer.id);
@@ -89,10 +94,10 @@ export default function DeveloperDashboard() {
   return (
     <DScreen eyebrow="Developer Dashboard" title={developer.name} subtitle={`${developer.city}, ${developer.country}`}>
       <StatGrid>
-        <Stat label="Units on platform" value={summary.total} hint={`${projects.length} projects`} />
-        <Stat label="Available" value={summary.byStatus.available} hint={usdCompact(summary.availableValueUsd)} tone="green" />
-        <Stat label="Awaiting your approval" value={pending.length} tone={pending.length ? "amber" : undefined} />
-        <Stat label="Sold via brokers" value={usdCompact(pipeline[3].valueUsd)} hint={`${pipeline[3].count} units`} tone="blue" />
+        <Stat icon={Building2} label="Units on platform" value={summary.total} hint={`${projects.length} projects`} />
+        <Stat icon={KeyRound} label="Available" value={summary.byStatus.available} hint={moneyCompact(summary.availableValueUsd, totalCurrency)} tone="green" />
+        <Stat icon={Clock} label="Awaiting your approval" value={pending.length} tone={pending.length ? "amber" : undefined} />
+        <Stat icon={CircleDollarSign} label="Sold via brokers" value={usdCompact(pipeline[3].valueUsd)} hint={`${pipeline[3].count} units`} tone="blue" />
       </StatGrid>
 
       <Section title="Reservation approvals">
@@ -107,7 +112,7 @@ export default function DeveloperDashboard() {
             return (
               <Card key={r.id}>
                 <Row style={{ justifyContent: "space-between" }}>
-                  <Strong>{unit.code} · {usd(unit.priceUsd)}</Strong>
+                  <Strong>{unit.code} · {money(unit.priceUsd, cur(unit.projectId))}</Strong>
                   <StatusBadge status="requested" />
                 </Row>
                 <Muted>{project?.name} · {unit.unitType} · {unit.areaSqm} m²</Muted>
@@ -137,7 +142,7 @@ export default function DeveloperDashboard() {
             return (
               <Card key={sale.id}>
                 <Row style={{ justifyContent: "space-between" }}>
-                  <Strong>{unit?.code} · {usd(sale.priceUsd)}</Strong>
+                  <Strong>{unit?.code} · {money(sale.priceUsd, cur(sale.projectId))}</Strong>
                   <StatusBadge status="booked" />
                 </Row>
                 <Muted>{lead?.fullName} via {broker?.agency} · booked {shortDate(sale.bookedAt)}</Muted>
@@ -173,9 +178,10 @@ export default function DeveloperDashboard() {
           const ps = inventorySummary(projectUnits(state, p.id));
           const brokers = state.access.filter((a) => a.projectId === p.id).length;
           return (
-            <Card key={p.id} onPress={() => router.push(`/distribution/developer/project/${p.id}` as any)}>
+            <Card key={p.id} style={styles.bannerCard} onPress={() => router.push(`/distribution/developer/project/${p.id}` as any)}>
+              <View style={styles.banner}><ProjectCollage project={p} /></View>
               <Row style={{ justifyContent: "space-between", marginBottom: 2 }}>
-                <Strong style={{ flex: 1 }}>{p.name}</Strong>
+                <Strong style={{ flex: 1, fontSize: 17 }}>{p.name}</Strong>
                 <StatusBadge status={p.status} />
               </Row>
               <Muted style={{ marginBottom: 10 }}>
@@ -234,6 +240,8 @@ export default function DeveloperDashboard() {
 }
 
 const styles = StyleSheet.create({
+  bannerCard: { overflow: "hidden" },
+  banner: { marginTop: -14, marginHorizontal: -14, marginBottom: 12 },
   meta: { backgroundColor: "#F8F8FC", borderRadius: 12, padding: 10, marginVertical: 10, gap: 3 },
   metaText: { fontSize: 12, color: C.text },
   hold: { fontSize: 11, color: "#B45309", fontWeight: "600", marginTop: 2 },

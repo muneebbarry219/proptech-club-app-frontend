@@ -2,8 +2,9 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { CalendarClock, Save, Send, Share2, UserPlus } from "lucide-react-native";
-import { paymentSchedule, pkrIndicative, relativeTime, shortDate, usd } from "../../../features/distribution/format";
+import { money, paymentSchedule, pkrIndicative, relativeTime, shortDate, usd } from "../../../features/distribution/format";
 import { brokerCanSeeUnit } from "../../../features/distribution/logic";
+import { MediaPreview, MediaStrip, ProjectCover, floorPlanFor, mediaOfKind } from "../../../features/distribution/media";
 import { shareUnitSheet } from "../../../features/distribution/share";
 import { useDistribution } from "../../../features/distribution/store";
 import { UNIT_STATUSES, type UnitStatus } from "../../../features/distribution/types";
@@ -56,7 +57,7 @@ export default function UnitScreen() {
     const lead = state.leads.find((l) => l.id === leadId);
     confirmAction(
       "Request reservation?",
-      `${unit.code} (${usd(unit.priceUsd)}) will be blocked for ${lead?.fullName} while ${state.developers.find((d) => d.id === project.developerId)?.name} reviews the request.`,
+      `${unit.code} (${money(unit.priceUsd, project.currency)}) will be blocked for ${lead?.fullName} while ${state.developers.find((d) => d.id === project.developerId)?.name} reviews the request.`,
       "Send request",
       async () => {
         const ok = await act(
@@ -74,12 +75,18 @@ export default function UnitScreen() {
 
   return (
     <DScreen eyebrow={project.name} title={unit.code} subtitle={`${unit.unitType} · ${unit.tower}`} right={<StatusBadge status={unit.status} />}>
-      <Card style={{ backgroundColor: project.accentColor }}>
-        <Text style={styles.priceLabel}>List price</Text>
-        <Text style={styles.price}>{usd(unit.priceUsd)}</Text>
-        <Text style={styles.pkr}>{pkrIndicative(unit.priceUsd)} (indicative)</Text>
-        <Text style={styles.perSqm}>{unit.areaSqm ? `${usd(unit.priceUsd / unit.areaSqm)} / m²` : ""}</Text>
-      </Card>
+      <ProjectCover project={project} height={210} radius={20}>
+        <Text style={styles.priceLabel}>{project.name} · List price</Text>
+        <Text style={styles.price}>{money(unit.priceUsd, project.currency)}</Text>
+        {project.currency === "USD" ? <Text style={styles.pkr}>{pkrIndicative(unit.priceUsd)} (indicative)</Text> : null}
+        <Text style={styles.perSqm}>
+          {unit.areaSqm
+            ? project.currency === "PKR"
+              ? `${money(unit.priceUsd / (unit.areaSqm * 10.764), "PKR")} / sq ft`
+              : `${usd(unit.priceUsd / unit.areaSqm)} / m²`
+            : ""}
+        </Text>
+      </ProjectCover>
 
       {unit.status === "blocked" && unit.holdExpiresAt ? (
         <Card style={styles.notice}>
@@ -99,15 +106,31 @@ export default function UnitScreen() {
       </Card>
 
       <Section title="Floor plan">
-        <FloorPlan bedrooms={unit.bedrooms} areaSqm={unit.areaSqm} accent={project.accentColor} />
+        {(() => {
+          const plan = floorPlanFor(project, unit);
+          return plan ? (
+            <View style={{ gap: 6 }}>
+              <MediaPreview item={plan} height={260} />
+              <Muted>{plan.caption ? `${plan.caption} · ` : ""}Tap to zoom</Muted>
+            </View>
+          ) : (
+            <FloorPlan bedrooms={unit.bedrooms} areaSqm={unit.areaSqm} accent={project.accentColor} />
+          );
+        })()}
       </Section>
+
+      {mediaOfKind(project, "photo").length ? (
+        <Section title="Project photos">
+          <MediaStrip items={mediaOfKind(project, "photo")} size={110} />
+        </Section>
+      ) : null}
 
       <Section title="Payment plan">
         <Chips value={plan?.id ?? ""} onChange={setPlanId} options={project.paymentPlans.map((p) => ({ value: p.id, label: p.name }))} />
         {plan ? (
           <Card>
             {paymentSchedule(plan, unit.priceUsd).map((line) => (
-              <KV key={line.label} label={`${line.label} · ${line.pct}%`} value={line.label.includes("×") ? `${usd(line.amountUsd)} each` : usd(line.amountUsd)} />
+              <KV key={line.label} label={`${line.label} · ${line.pct}%`} value={line.label.includes("×") ? `${money(line.amountUsd, project.currency)} each` : money(line.amountUsd, project.currency)} />
             ))}
           </Card>
         ) : null}
@@ -150,7 +173,7 @@ export default function UnitScreen() {
           <Card style={{ gap: 10 }}>
             <Row style={{ alignItems: "flex-end" }}>
               <View style={{ flex: 1 }}>
-                <Field label="Price (USD)" value={price} onChangeText={setPrice} keyboardType="numeric" />
+                <Field label={`Price (${project.currency})`} value={price} onChangeText={setPrice} keyboardType="numeric" />
               </View>
               <Button
                 small

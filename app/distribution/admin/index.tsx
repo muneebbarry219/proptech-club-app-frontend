@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Linking, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Ban, Building2, Check, Link2, Plus, RotateCcw, Trash2, UserPlus, Wallet, X } from "lucide-react-native";
+import { Archive, Ban, Building2, Check, Link2, Plus, RotateCcw, Trash2, UserPlus, Wallet, X } from "lucide-react-native";
 import { normalizeUserRole, useAuth } from "../../../context/AuthContext";
-import { shortDate, usd, usdCompact } from "../../../features/distribution/format";
+import { money, shortDate, toUsd, usd, usdCompact } from "../../../features/distribution/format";
+import { ProjectCover } from "../../../features/distribution/media";
 import {
-  brokerPerformance, cityReport, inventorySummary, projectUnits, salesPipeline,
+  brokerPerformance, cityReport, currencyOf, inventorySummary, projectUnits, salesPipeline,
 } from "../../../features/distribution/selectors";
 import { useDistribution } from "../../../features/distribution/store";
 import { PK_CITIES, type PkCity } from "../../../features/distribution/types";
@@ -40,6 +41,8 @@ export default function AdminDashboard() {
   const perf = brokerPerformance(state);
   const unassigned = state.leads.filter((l) => !l.brokerId);
   const payable = state.commissions.filter((c) => c.status === "earned");
+  const cur = currencyOf(state);
+  const saleCurrency = (saleId: string) => cur(state.sales.find((s) => s.id === saleId)?.projectId);
   const selectedBroker = state.brokers.find((b) => b.id === (accessBroker || approved[0]?.id));
   const leads = leadFilter === "unassigned" ? unassigned : state.leads;
 
@@ -62,9 +65,14 @@ export default function AdminDashboard() {
         <>
           <StatGrid>
             <Stat label="Developers / projects" value={`${state.developers.length} / ${state.projects.length}`} />
-            <Stat label="Approved brokers" value={approved.length} hint={pendingBrokers.length ? `${pendingBrokers.length} awaiting approval` : undefined} tone={pendingBrokers.length ? "amber" : undefined} />
+            <Stat
+              label="Brokers in network"
+              value={state.brokers.length}
+              hint={`${approved.length} approved${pendingBrokers.length ? ` · ${pendingBrokers.length} pending` : ""}`}
+              tone={pendingBrokers.length ? "amber" : undefined}
+            />
             <Stat label="Sales via network" value={usdCompact(pipeline[2].valueUsd + pipeline[3].valueUsd)} hint={`${pipeline[2].count + pipeline[3].count} units`} tone="blue" />
-            <Stat label="Commission payable" value={usd(payable.reduce((t, c) => t + c.amountUsd, 0))} tone="green" />
+            <Stat label="Commission payable" value={usd(payable.reduce((t, c) => t + toUsd(c.amountUsd, saleCurrency(c.saleId)), 0))} tone="green" />
           </StatGrid>
 
           <Section title="Sales pipeline">
@@ -138,19 +146,65 @@ export default function AdminDashboard() {
             <Button small variant="secondary" icon={Plus} label="New project for this developer" style={{ alignSelf: "flex-start" }}
               onPress={() => router.push({ pathname: "/distribution/developer/project-form", params: { developerId: d.id } } as any)} />
             {state.projects.filter((p) => p.developerId === d.id).map((p) => {
-              const sum = inventorySummary(projectUnits(state, p.id));
+              const units = projectUnits(state, p.id);
+              const sum = inventorySummary(units);
               const brokers = state.access.filter((a) => a.projectId === p.id).length;
+              const unitIds = new Set(units.map((u) => u.id));
+              const hasHistory =
+                state.sales.some((s) => s.projectId === p.id) || state.reservations.some((r) => unitIds.has(r.unitId));
               return (
-                <Card key={p.id} onPress={() => router.push(`/distribution/developer/project/${p.id}` as any)}>
+                <Card key={p.id} style={styles.bannerCard} onPress={() => router.push(`/distribution/developer/project/${p.id}` as any)}>
+                  <ProjectCover project={p} height={130} radius={0} fade={false} style={styles.banner} />
                   <Row style={{ justifyContent: "space-between", marginBottom: 4 }}>
                     <Strong style={{ flex: 1 }}>{p.name}</Strong>
                     <StatusBadge status={p.status} />
+                    {hasHistory ? (
+                      p.status !== "archived" ? (
+                        <TouchableOpacity
+                          accessibilityLabel={`Archive ${p.name}`}
+                          hitSlop={10}
+                          style={styles.iconBtn}
+                          onPress={() =>
+                            confirmAction(
+                              "Archive this project?",
+                              `${p.name} has reservations or sales, so it can't be deleted. Archiving hides it from brokers and keeps its records.`,
+                              "Archive",
+                              () => void act((api) => api.updateProject(p.id, { status: "archived" }), "Project archived"),
+                            )
+                          }
+                        >
+                          <Archive size={17} color={C.muted} />
+                        </TouchableOpacity>
+                      ) : null
+                    ) : (
+                      <TouchableOpacity
+                        accessibilityLabel={`Delete ${p.name}`}
+                        hitSlop={10}
+                        style={styles.iconBtn}
+                        onPress={() =>
+                          confirmAction(
+                            "Delete this project?",
+                            `${p.name}, its ${sum.total} units, payment plans, material and broker access will be deleted. This can't be undone.`,
+                            "Delete",
+                            () => void act((api) => api.deleteProject(p.id), "Project deleted"),
+                          )
+                        }
+                      >
+                        <Trash2 size={17} color={C.danger} />
+                      </TouchableOpacity>
+                    )}
                   </Row>
                   <Muted style={{ marginBottom: 8 }}>{p.city} · {sum.total} units · {brokers} brokers · {p.commissionRate}%</Muted>
                   <InventoryBar byStatus={sum.byStatus} total={sum.total} />
                 </Card>
               );
             })}
+            {state.projects.every((p) => p.developerId !== d.id) ? (
+              <Button small variant="danger" icon={Trash2} label="Delete company" style={{ alignSelf: "flex-start" }}
+                onPress={() => confirmAction("Delete this company?",
+                  `${d.name}, its verification details and linked accounts will be removed. This can't be undone.`, "Delete",
+                  () => void act((api) => api.deleteDeveloper(d.id), "Company deleted"))} />
+            ) : null}
           </Section>
         ))
       ) : null}
@@ -160,6 +214,27 @@ export default function AdminDashboard() {
           <AddBroker />
           <Section title={`Awaiting approval · ${pendingBrokers.length}`}>
             {pendingBrokers.length === 0 ? <Empty title="No pending applications" /> : null}
+            {pendingBrokers.length > 1 ? (
+              <Card style={{ gap: 8 }}>
+                <Muted>
+                  Members who signed up in the app as Broker / Consultant join here automatically as pending.
+                  Approving them all marks their documents as verified.
+                </Muted>
+                <Button
+                  variant="success"
+                  icon={Check}
+                  label={`Verify and approve all ${pendingBrokers.length} pending`}
+                  onPress={() =>
+                    confirmAction(
+                      "Approve all pending brokers?",
+                      `${pendingBrokers.length} brokers will be marked as verified and approved. They will only see projects you or a developer give them access to.`,
+                      "Approve all",
+                      () => void act((api) => api.approvePendingBrokers(), "Brokers approved", "Grant project access in the Access tab."),
+                    )
+                  }
+                />
+              </Card>
+            ) : null}
             {pendingBrokers.map((b) => (
               <Card key={b.id} style={{ gap: 6 }}>
                 <Row style={{ justifyContent: "space-between" }}>
@@ -319,13 +394,13 @@ export default function AdminDashboard() {
               return (
                 <Card key={c.id}>
                   <Row style={{ justifyContent: "space-between" }}>
-                    <Strong>{usd(c.amountUsd)} · {broker?.agency}</Strong>
+                    <Strong>{money(c.amountUsd, saleCurrency(c.saleId))} · {broker?.agency}</Strong>
                     <StatusBadge status={c.status} label={c.status === "earned" ? "payable" : c.status} />
                   </Row>
-                  <Muted>{unit?.code} · {c.ratePct}% of {usd(sale?.priceUsd ?? 0)} · sale {sale?.stage}{c.paidAt ? ` · paid ${shortDate(c.paidAt)}` : ""}</Muted>
+                  <Muted>{unit?.code} · {c.ratePct}% of {money(sale?.priceUsd ?? 0, saleCurrency(c.saleId))} · sale {sale?.stage}{c.paidAt ? ` · paid ${shortDate(c.paidAt)}` : ""}</Muted>
                   {c.status === "earned" ? (
                     <Button small variant="success" icon={Wallet} label="Mark as paid" style={{ alignSelf: "flex-start", marginTop: 8 }}
-                      onPress={() => confirmAction("Record payout?", `${usd(c.amountUsd)} to ${broker?.agency}`, "Mark paid", () => void act((api) => api.markCommissionPaid(c.id), "Payout recorded"))} />
+                      onPress={() => confirmAction("Record payout?", `${money(c.amountUsd, saleCurrency(c.saleId))} to ${broker?.agency}`, "Mark paid", () => void act((api) => api.markCommissionPaid(c.id), "Payout recorded"))} />
                   ) : null}
                 </Card>
               );
@@ -759,6 +834,9 @@ function DeveloperMembers({ developerId }: { developerId: string }) {
 }
 
 const styles = StyleSheet.create({
+  bannerCard: { overflow: "hidden" },
+  banner: { marginTop: -14, marginHorizontal: -14, marginBottom: 12 },
+  iconBtn: { marginLeft: 10, width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center" },
   search: {
     backgroundColor: "#fff", borderRadius: 12, borderWidth: 1, borderColor: "rgba(49,47,184,0.16)",
     paddingHorizontal: 12, paddingVertical: 9, fontSize: 14, color: C.text,

@@ -3,7 +3,7 @@ import { StyleSheet, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { FileSpreadsheet, FolderOpen, Upload, X } from "lucide-react-native";
 import { CSV_TEMPLATE_HEADER, parseInventory } from "../../../features/distribution/csv";
-import { usd } from "../../../features/distribution/format";
+import { money } from "../../../features/distribution/format";
 import { pickInventoryFile } from "../../../features/distribution/inventoryFile";
 import { shareText } from "../../../features/distribution/share";
 import { useDistribution } from "../../../features/distribution/store";
@@ -73,7 +73,7 @@ export default function ImportInventoryScreen() {
         <Muted>2. Or copy the table from Excel (including the header row) and paste it in the box below.</Muted>
         <Muted>3. Check the preview, then import. Existing unit codes are updated, new codes are added.</Muted>
         <Text style={styles.code}>{CSV_TEMPLATE_HEADER}</Text>
-        <Muted>Required: unit_code, price_usd. Status: available, blocked, reserved or sold.</Muted>
+        <Muted>Required: unit_code, price_usd (the price in {project.currency}). Status: available, blocked, reserved or sold.</Muted>
         <Row style={{ flexWrap: "wrap" }}>
           <Button small variant="secondary" icon={FileSpreadsheet} label="Copy template" onPress={() => shareText("Inventory template", CSV_TEMPLATE_HEADER)} />
         </Row>
@@ -129,7 +129,7 @@ export default function ImportInventoryScreen() {
                   <Muted>{r.tower} · fl {r.floor} · {r.unitType} · {r.areaSqm} m²</Muted>
                 </View>
                 <View style={{ alignItems: "flex-end", gap: 3 }}>
-                  <Text style={styles.rowTitle}>{usd(r.priceUsd)}</Text>
+                  <Text style={styles.rowTitle}>{money(r.priceUsd, project.currency)}</Text>
                   <StatusBadge status={r.status} />
                 </View>
               </Row>

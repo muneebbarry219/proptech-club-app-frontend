@@ -12,8 +12,11 @@ import {
 } from "./logic";
 import type {
   ActivityEntry, Broker, BrokerStatus, Collateral, CollateralKind, Commission, Developer, DeveloperKyc, DeveloperMember,
-  DeveloperStatus, DistributionState, Lead, LeadStatus, PaymentPlan, Project, ProjectAccess, Reservation, Sale, Unit, UnitStatus,
+  DeveloperStatus, DistributionState, Lead, LeadStatus, MediaKind, PaymentPlan, Project, ProjectAccess, ProjectMedia, Reservation,
+  Sale, Unit, UnitStatus,
 } from "./types";
+import { SUPABASE_URL } from "../../constants/supabase";
+import { bundledMediaFor } from "./bundledMedia";
 
 export type ApiFetch = (path: string, options?: RequestInit) => Promise<Response>;
 
@@ -87,12 +90,29 @@ const toPlan = (r: any): PaymentPlan => ({
 const toCollateral = (r: any): Collateral => ({ id: r.id, title: r.title, kind: r.kind as CollateralKind, url: r.url });
 const byCreated = (a: any, b: any) => String(a.created_at).localeCompare(String(b.created_at));
 
+export const MEDIA_BUCKET = "dist-media";
+/** Public link to an image in the project media bucket. */
+export const mediaUrl = (path: string) =>
+  `${SUPABASE_URL}/storage/v1/object/public/${MEDIA_BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`;
+const toMedia = (r: any): ProjectMedia => ({
+  id: r.id, kind: r.kind as MediaKind, caption: r.caption ?? "", path: r.path, url: mediaUrl(r.path), sort: num(r.sort),
+});
+/** "03-Tower_A.jpg" → "Tower A". Camera names like "IMG_2041" give an empty caption. */
+export function captionFromFileName(name: string) {
+  const base = name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").replace(/^\s*\d+\s+/, "").replace(/\s+/g, " ").trim();
+  return /^(img|dsc|image|photo|screenshot|whatsapp image)\b/i.test(base) || /^\d+$/.test(base) ? "" : base;
+}
+const byMediaOrder = (a: any, b: any) => num(a.sort) - num(b.sort) || byCreated(a, b);
+
 const toProject = (r: any): Project => ({
   id: r.id, developerId: r.developer_id, name: r.name, city: r.city, country: r.country, district: r.district,
   description: r.description, handover: r.handover, commissionRate: num(r.commission_rate), status: r.status,
+  currency: r.currency === "PKR" ? "PKR" : "USD",
   accentColor: r.accent_color, amenities: r.amenities ?? [],
   paymentPlans: [...(r.dist_payment_plans ?? [])].sort(byCreated).map(toPlan),
   collateral: [...(r.dist_collateral ?? [])].sort(byCreated).map(toCollateral),
+  // Uploaded images win; until there are any, the brochure images built into the app are shown.
+  media: r.media?.length ? [...r.media].sort(byMediaOrder).map(toMedia) : bundledMediaFor(r.name ?? ""),
   createdAt: r.created_at,
 });
 const toUnit = (r: any): Unit => ({
@@ -139,7 +159,7 @@ export async function loadState(apiFetch: ApiFetch, userId: string): Promise<{ d
   // Release expired 72h holds first so everyone sees current availability.
   await call(apiFetch, "/rpc/dist_expire_holds", { method: "POST", body: "{}" });
 
-  const [admins, members, developers, kyc, projects, units, brokers, access, leads, reservations, sales, commissions, activity] =
+  const [admins, members, developers, kyc, projects, units, brokers, access, leads, reservations, sales, commissions, activity, media] =
     await Promise.all([
       call<any[]>(apiFetch, "/dist_admins?select=user_id"),
       call<any[]>(apiFetch, "/dist_developer_members?select=developer_id,user_id"),
@@ -155,7 +175,11 @@ export async function loadState(apiFetch: ApiFetch, userId: string): Promise<{ d
       fetchAll<any>(apiFetch, "/dist_sales?select=*&order=booked_at.desc"),
       fetchAll<any>(apiFetch, "/dist_commissions?select=*"),
       call<any[]>(apiFetch, "/dist_activity?select=*&order=at.desc&limit=50"),
+      // Optional until the project media migration has been run. null (not "no images") when it cannot be read.
+      fetchAll<any>(apiFetch, "/dist_project_media?select=*&order=id").catch(() => null),
     ]);
+  const mediaByProject = new Map<string, any[]>();
+  for (const m of media ?? []) mediaByProject.set(m.project_id, [...(mediaByProject.get(m.project_id) ?? []), m]);
 
   const memberRows: DeveloperMember[] = members.map((m) => ({ developerId: m.developer_id, userId: m.user_id }));
   const brokerRows = brokers.map(toBroker);
@@ -184,7 +208,8 @@ export async function loadState(apiFetch: ApiFetch, userId: string): Promise<{ d
       developers: developers.map(toDeveloper),
       members: memberRows,
       developerKyc: kyc.map(toKyc),
-      projects: projects.map(toProject),
+      projects: projects.map((p: any) => toProject({ ...p, media: mediaByProject.get(p.id) ?? [] })),
+      mediaReady: media !== null,
       units: units.map(toUnit),
       brokers: brokerRows,
       access: access.map((a: any): ProjectAccess => ({ projectId: a.project_id, brokerId: a.broker_id, grantedAt: a.granted_at })),
@@ -201,10 +226,14 @@ export async function loadState(apiFetch: ApiFetch, userId: string): Promise<{ d
 
 export type DistApi = ReturnType<typeof createApi>;
 
-/** A verification file chosen on the device (see documentFile.ts). */
+/** A file chosen on the device (see documentFile.ts, imageFiles.ts and photoFile.ts). */
 export type UploadFile = { name: string; mimeType: string; bytes: Uint8Array };
 
+/** An image to add to a project. Without a caption, the file name is used. */
+export type NewMedia = { kind: MediaKind; file: UploadFile; caption?: string };
+
 const KYC_BUCKET = "dist-kyc";
+const MEDIA_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 /** storageUrl: "<SUPABASE_URL>/storage/v1", for verification document uploads. */
 export function createApi(apiFetch: ApiFetch, getState: () => DistributionState, getMe: () => Me | null, storageUrl = "") {
@@ -230,6 +259,10 @@ export function createApi(apiFetch: ApiFetch, getState: () => DistributionState,
     });
     return path;
   };
+  const mediaFileUrl = (path: string) => `${storageUrl}/object/${MEDIA_BUCKET}/${encodePath(path)}`;
+  /** Best effort: a leftover file is harmless, so a failed clean-up must not hide the real result. */
+  const deleteMediaFiles = (paths: string[]) =>
+    Promise.all(paths.map((path) => call(apiFetch, mediaFileUrl(path), { method: "DELETE" }).catch(() => null)));
   const fail = (message: string | null) => {
     if (message) throw new Error(message);
   };
@@ -243,6 +276,8 @@ export function createApi(apiFetch: ApiFetch, getState: () => DistributionState,
         developer_id: developerId, name: input.name.trim(), city: input.city, country: input.country, district: input.district,
         description: input.description, handover: input.handover, commission_rate: input.commissionRate, status: input.status,
         amenities: input.amenities, accent_color: ACCENTS[count % ACCENTS.length],
+        // Sent only when not USD, so creating projects still works before the currency migration is run.
+        ...(input.currency && input.currency !== "USD" ? { currency: input.currency } : {}),
       });
       await insert("dist_payment_plans", {
         project_id: row.id, name: "20/80 Handover", down_payment_pct: 20, installment_pct: 0, installment_count: 0,
@@ -255,7 +290,7 @@ export function createApi(apiFetch: ApiFetch, getState: () => DistributionState,
       fail(checkProject(input));
       const map: Record<string, string> = {
         name: "name", city: "city", country: "country", district: "district", description: "description",
-        handover: "handover", commissionRate: "commission_rate", status: "status", amenities: "amenities",
+        handover: "handover", commissionRate: "commission_rate", status: "status", amenities: "amenities", currency: "currency",
       };
       const patch: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(input)) if (value !== undefined && map[key]) patch[map[key]] = key === "name" ? String(value).trim() : value;
@@ -278,6 +313,45 @@ export function createApi(apiFetch: ApiFetch, getState: () => DistributionState,
       await mustChange("DELETE", `/dist_payment_plans?id=${eq(planId)}`);
     },
 
+    /**
+     * Admin: delete a project with its units, plans, material and broker access.
+     * Projects with reservations or sales keep their history and can only be archived.
+     */
+    async deleteProject(projectId: string) {
+      const state = getState();
+      const unitIds = new Set(state.units.filter((u) => u.projectId === projectId).map((u) => u.id));
+      const hasHistory =
+        state.sales.some((s) => s.projectId === projectId) || state.reservations.some((r) => unitIds.has(r.unitId));
+      if (hasHistory) {
+        throw new Error("This project has reservations or sales, so it can't be deleted. Archive it instead to hide it from brokers.");
+      }
+      try {
+        await mustChange("DELETE", `/dist_projects?id=${eq(projectId)}`);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (/foreign key|violates/i.test(msg)) {
+          throw new Error("This project has reservations or sales, so it can't be deleted. Archive it instead to hide it from brokers.");
+        }
+        if (/permission|no longer exists/i.test(msg)) throw new Error("Only LandTrack admins can delete projects.");
+        throw e;
+      }
+    },
+
+    /** Admin: delete a developer company that has no projects (its KYC and linked accounts go with it). */
+    async deleteDeveloper(developerId: string) {
+      if (getState().projects.some((p) => p.developerId === developerId)) {
+        throw new Error("Delete or archive this company's projects first.");
+      }
+      try {
+        await mustChange("DELETE", `/dist_developers?id=${eq(developerId)}`);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (/foreign key|violates/i.test(msg)) throw new Error("This company still has records linked to it, so it can't be deleted. Suspend it instead.");
+        if (/permission|no longer exists/i.test(msg)) throw new Error("Only LandTrack admins can delete companies.");
+        throw e;
+      }
+    },
+
     async addCollateral(projectId: string, input: Omit<Collateral, "id">) {
       if (!input.title.trim()) throw new Error("Title is required.");
       if (!/^https:\/\/\S+$/i.test(input.url.trim())) throw new Error("Enter a full link starting with https://");
@@ -286,6 +360,67 @@ export function createApi(apiFetch: ApiFetch, getState: () => DistributionState,
 
     async removeCollateral(_projectId: string, collateralId: string) {
       await mustChange("DELETE", `/dist_collateral?id=${eq(collateralId)}`);
+    },
+
+    // Project media (photos, floor plans, maps)
+    /**
+     * Uploads every image, then saves them in one insert: either all are added or none is.
+     * A caption defaults to the file name.
+     */
+    async addProjectMedia(projectId: string, items: NewMedia[]) {
+      if (!storageUrl) throw new Error("Photo storage is not configured.");
+      if (!items.length) return;
+      const existing = getState().projects.find((p) => p.id === projectId)?.media.filter((m) => !m.bundled) ?? [];
+      const uploaded: string[] = [];
+      const rows: Record<string, unknown>[] = [];
+      try {
+        for (const { kind, file, caption } of items) {
+          const ext = MEDIA_EXT[file.mimeType];
+          if (!ext) throw new Error(`${file.name}: choose JPG, PNG or WEBP images.`);
+          const path = `projects/${projectId}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
+          try {
+            await call(apiFetch, mediaFileUrl(path), {
+              method: "POST",
+              body: file.bytes as unknown as BodyInit,
+              headers: { "Content-Type": file.mimeType, "Cache-Control": "max-age=31536000", "x-upsert": "false" },
+            });
+          } catch (e) {
+            const msg = e instanceof Error ? e.message : String(e);
+            if (/not set up|bucket/i.test(msg)) throw new Error("Photo upload is not set up yet. Run the project media SQL in Supabase.");
+            throw e;
+          }
+          uploaded.push(path);
+          const last = Math.max(0, ...existing.filter((m) => m.kind === kind).map((m) => m.sort));
+          const sort = last + 10 * (rows.filter((r) => r.kind === kind).length + 1);
+          rows.push({ project_id: projectId, kind, caption: (caption ?? captionFromFileName(file.name)).trim(), path, sort });
+        }
+        await call(apiFetch, "/dist_project_media", json("POST", rows));
+      } catch (e) {
+        await deleteMediaFiles(uploaded);
+        throw e;
+      }
+    },
+
+    async updateProjectMedia(mediaId: string, patch: { caption?: string; kind?: MediaKind }) {
+      const row: Record<string, unknown> = {};
+      if (patch.caption !== undefined) row.caption = patch.caption.trim();
+      if (patch.kind !== undefined) row.kind = patch.kind;
+      await mustChange("PATCH", `/dist_project_media?id=${eq(mediaId)}`, row);
+    },
+
+    /** Moves an image to the front of its group; for a photo this makes it the cover. */
+    async moveProjectMediaFirst(projectId: string, mediaId: string) {
+      const project = getState().projects.find((p) => p.id === projectId);
+      const item = project?.media.find((m) => m.id === mediaId);
+      if (!project || !item) throw new Error("Image not found.");
+      const first = Math.min(...project.media.filter((m) => m.kind === item.kind).map((m) => m.sort));
+      await mustChange("PATCH", `/dist_project_media?id=${eq(mediaId)}`, { sort: first - 10 });
+    },
+
+    async removeProjectMedia(mediaId: string) {
+      const rows = await mustChange("DELETE", `/dist_project_media?id=${eq(mediaId)}`);
+      const path = rows[0]?.path as string | undefined;
+      if (path && storageUrl) await deleteMediaFiles([path]);
     },
 
     // Inventory
@@ -321,13 +456,31 @@ export function createApi(apiFetch: ApiFetch, getState: () => DistributionState,
       fail(checkBrokerApplication(input));
       const me = getMe();
       if (!me) throw new Error("Please sign in first.");
-      if (me.brokerId) throw new Error("You have already applied as a broker.");
       if (me.developerIds.length) throw new Error("This account is registered as a developer, so it cannot apply as a broker.");
+      if (me.brokerId) {
+        // Brokers who signed up in the app are added automatically as pending;
+        // they complete or correct that application here.
+        const own = getState().brokers.find((b) => b.id === me.brokerId);
+        if (!own || (own.status !== "pending" && own.status !== "rejected")) {
+          throw new Error("You have already applied as a broker.");
+        }
+        await rpc("dist_update_my_broker_application", {
+          p_agency: input.agency.trim(), p_contact_name: input.contactName.trim(), p_phone: input.phone.trim(),
+          p_email: input.email.trim(), p_city: input.city, p_license_no: input.licenseNo.trim(),
+        });
+        return { ...own, agency: input.agency.trim(), status: "pending" };
+      }
       const row = await insert("dist_brokers", {
         user_id: me.userId, agency: input.agency.trim(), contact_name: input.contactName.trim(), phone: input.phone.trim(),
         email: input.email.trim(), city: input.city, license_no: input.licenseNo.trim(),
       });
       return toBroker(row);
+    },
+
+    /** Admin: verify and approve every pending broker, or only the ones listed. Returns how many. */
+    async approvePendingBrokers(brokerIds?: string[]): Promise<number> {
+      const n = await rpc<number>("dist_approve_pending_brokers", { p_broker_ids: brokerIds?.length ? brokerIds : null });
+      return Number(n) || 0;
     },
 
     async setBrokerVerification(brokerId: string, documentsVerified: boolean) {

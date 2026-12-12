@@ -72,6 +72,28 @@ export interface Collateral {
   url: string;
 }
 
+/** Currency a project's prices, sales and commissions are in. */
+export type Currency = "USD" | "PKR";
+
+export type MediaKind = "photo" | "floor_plan" | "map";
+
+/** A project image in the public "dist-media" bucket. */
+export interface ProjectMedia {
+  id: string;
+  kind: MediaKind;
+  caption: string;
+  /** Storage path, projects/<project id>/<file>. */
+  path: string;
+  /** Public link to the image. */
+  url: string;
+  sort: number;
+  /** Built-in image (require() id) shown until real photos are uploaded. */
+  asset?: number;
+  bundled?: boolean;
+  /** Vertical focus (0–100) when a built-in image is cropped, e.g. 35 keeps more of the top. Default 50. */
+  focusY?: number;
+}
+
 export interface Project {
   id: string;
   developerId: string;
@@ -83,11 +105,15 @@ export interface Project {
   handover: string;
   /** Broker commission, % of unit price */
   commissionRate: number;
+  /** Prices, sales and commissions of this project are in this currency. */
+  currency: Currency;
   status: ProjectStatus;
   accentColor: string;
   amenities: string[];
   paymentPlans: PaymentPlan[];
   collateral: Collateral[];
+  /** Photos, floor plans and maps in display order; the first photo is the cover. */
+  media: ProjectMedia[];
   createdAt: string;
 }
 
@@ -100,6 +126,7 @@ export interface Unit {
   unitType: string;
   bedrooms: number;
   areaSqm: number;
+  /** Price in the project's currency (the database column is still named price_usd). */
   priceUsd: number;
   view: string;
   status: UnitStatus;
@@ -223,6 +250,8 @@ export interface DistributionState {
   members: DeveloperMember[];
   developerKyc: DeveloperKyc[];
   projects: Project[];
+  /** False until the project media migration has been run (or while uploaded images cannot be loaded). */
+  mediaReady: boolean;
   units: Unit[];
   brokers: Broker[];
   access: ProjectAccess[];
@@ -234,7 +263,7 @@ export interface DistributionState {
 }
 
 export const EMPTY_STATE: DistributionState = {
-  actor: null, developers: [], members: [], developerKyc: [], projects: [], units: [], brokers: [], access: [],
+  actor: null, developers: [], members: [], developerKyc: [], projects: [], mediaReady: false, units: [], brokers: [], access: [],
   leads: [], reservations: [], sales: [], commissions: [], activity: [],
 };
 
