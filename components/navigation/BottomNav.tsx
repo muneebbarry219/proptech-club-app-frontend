@@ -5,6 +5,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Home, CalendarDays, Users, MessagesSquare } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../../context/AuthContext";
+import { loadUnreadMessages } from "../../utils/unreadMessages";
 import AuthRequiredModal from "../modals/AuthRequiredModal";
 
 const ITEMS = [
@@ -25,27 +26,24 @@ export default function BottomNav() {
   useEffect(() => {
     let active = true;
 
-    const loadUnreadMessages = async () => {
+    const countUnreadMessages = async () => {
       if (!isAuthenticated || !user) {
         if (active) setUnreadMessageCount(0);
         return;
       }
 
       try {
-        const res = await apiFetch(
-          `/direct_messages?receiver_id=eq.${user.id}&is_read=eq.false&select=id`
-        );
-        const rows: Array<{ id: string }> = res.ok ? await res.json() : [];
+        const messages = await loadUnreadMessages(apiFetch, user.id, messageSyncTick);
 
         if (active) {
-          setUnreadMessageCount(rows.length);
+          setUnreadMessageCount(messages.length);
         }
       } catch {
         if (active) setUnreadMessageCount(0);
       }
     };
 
-    void loadUnreadMessages();
+    void countUnreadMessages();
 
     return () => {
       active = false;

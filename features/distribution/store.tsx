@@ -104,7 +104,7 @@ export function DistributionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!userId) return;
     const id = setInterval(() => {
-      if (!inFlight.current) void refresh();
+      if (!inFlight.current && AppState.currentState !== "background") void refresh();
     }, REFRESH_MS);
     const sub = AppState.addEventListener("change", (s) => {
       if (s === "active" && !inFlight.current) void refresh();

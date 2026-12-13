@@ -2,11 +2,11 @@ import {
   createContext, useContext, useState,
   useEffect, useRef, useCallback, type ReactNode,
 } from "react";
+import { AppState } from "react-native";
 import { storage } from "../utils/storage";
 import { SUPABASE_URL, SUPABASE_ANON_KEY, AUTH_URL, DB_URL } from "../constants/supabase";
-import { subscribeToConnectionChanges } from "../utils/subscribeToConnectionChanges";
-import { subscribeToMessageChanges } from "../utils/subscribeToMessageChanges";
-import { subscribeToProfileChanges } from "../utils/subscribeToProfileChanges";
+import { fetchWithTimeout, TimeoutError } from "../utils/fetchWithTimeout";
+import { subscribeToLiveUpdates } from "../utils/liveUpdates";
 
 // ─────────────────────────────────────────────────────────────
 // Types
@@ -69,6 +69,8 @@ interface AuthContextType {
   updateProfile: (data: Partial<Profile>) => Promise<{ error?: string }>;
   refreshProfile: () => Promise<void>;
   notifyConnectionChanged: () => void;
+  /** Call after changing messages (e.g. marking them read) so badges update at once. */
+  notifyMessageChanged: () => void;
   apiFetch: (path: string, options?: RequestInit) => Promise<Response>;
   getAccessToken: () => string | null;
 }
@@ -78,6 +80,15 @@ interface AuthContextType {
 // ─────────────────────────────────────────────────────────────
 
 const SESSION_KEY = "proptech_club_session_v2";
+
+/**
+ * How often connections and messages are checked again. New ones arrive at once through
+ * live updates; this only covers a lost connection, so keep it slow: every open phone
+ * sends these requests to the database.
+ */
+const BACKUP_SYNC_MS = 60_000;
+/** Reads give up after this long; writes and uploads are never cut off. */
+const READ_TIMEOUT_MS = 30_000;
 
 // ─────────────────────────────────────────────────────────────
 // Supabase auth helpers
@@ -97,7 +108,7 @@ function logBackendPayload(url: string, method: string, body?: unknown) {
 async function supabaseSignUp(email: string, password: string) {
   const payload = { email, password };
   logBackendPayload(`${AUTH_URL}/signup`, "POST", payload);
-  const res = await fetch(`${AUTH_URL}/signup`, {
+  const res = await fetchWithTimeout(`${AUTH_URL}/signup`, {
     method: "POST",
     headers: authHeaders,
     body: JSON.stringify(payload),
@@ -108,7 +119,7 @@ async function supabaseSignUp(email: string, password: string) {
 async function supabaseSignIn(email: string, password: string) {
   const payload = { email, password };
   logBackendPayload(`${AUTH_URL}/token?grant_type=password`, "POST", payload);
-  const res = await fetch(`${AUTH_URL}/token?grant_type=password`, {
+  const res = await fetchWithTimeout(`${AUTH_URL}/token?grant_type=password`, {
     method: "POST",
     headers: authHeaders,
     body: JSON.stringify(payload),
@@ -119,7 +130,7 @@ async function supabaseSignIn(email: string, password: string) {
 async function supabaseRefresh(refresh_token: string) {
   const payload = { refresh_token };
   logBackendPayload(`${AUTH_URL}/token?grant_type=refresh_token`, "POST", payload);
-  const res = await fetch(`${AUTH_URL}/token?grant_type=refresh_token`, {
+  const res = await fetchWithTimeout(`${AUTH_URL}/token?grant_type=refresh_token`, {
     method: "POST",
     headers: authHeaders,
     body: JSON.stringify(payload),
@@ -181,7 +192,7 @@ function serializeUserRole(role: UserRole | null | undefined): BackendUserRole |
 }
 
 async function fetchProfile(userId: string, token: string): Promise<Profile | null> {
-  const res = await fetch(`${DB_URL}/profiles?id=eq.${userId}&select=*`, {
+  const res = await fetchWithTimeout(`${DB_URL}/profiles?id=eq.${userId}&select=*`, {
     headers: dbHeaders(token),
   });
   if (!res.ok) return null;
@@ -205,7 +216,7 @@ export function profileCategory(row: { category?: string | null; role?: string |
 }
 
 async function fetchMembership(userId: string, token: string): Promise<Membership | null> {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${DB_URL}/memberships?user_id=eq.${userId}&select=tier,status,expires_at&limit=1`,
     { headers: dbHeaders(token) }
   );
@@ -301,58 +312,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })();
   }, []);
 
-  useEffect(() => {
-    if (!user?.id) return;
-
-    const bumpConnectionSync = () => {
-      setConnectionSyncTick((prev) => prev + 1);
-    };
-
-    const unsubscribe = subscribeToConnectionChanges(user.id, bumpConnectionSync);
-    const intervalId = setInterval(bumpConnectionSync, 4000);
-
-    return () => {
-      unsubscribe();
-      clearInterval(intervalId);
-    };
-  }, [user?.id]);
+  // ── Keep connections and messages up to date ─────────────────
+  // Live updates plus a slow backup check, both only while the app is on screen.
 
   useEffect(() => {
-    if (!user?.id) return;
+    const userId = user?.id;
+    if (!userId) return;
 
-    const handleProfileChange = async (profileId: string) => {
-      setProfileSyncTick((prev) => prev + 1);
+    const syncConnections = () => setConnectionSyncTick((prev) => prev + 1);
+    const syncMessages = () => setMessageSyncTick((prev) => prev + 1);
+    let stop: (() => void) | null = null;
 
-      if (profileId === user.id && atRef.current) {
-        const nextProfile = await fetchProfile(user.id, atRef.current);
-        if (nextProfile) {
-          setProfile(nextProfile);
-        }
+    const start = () => {
+      if (stop) return;
+      const unsubscribe = subscribeToLiveUpdates(userId, {
+        getToken: () => atRef.current,
+        onConnectionChange: syncConnections,
+        onMessageChange: syncMessages,
+      });
+      const intervalId = setInterval(() => {
+        syncConnections();
+        syncMessages();
+      }, BACKUP_SYNC_MS);
+      stop = () => {
+        unsubscribe();
+        clearInterval(intervalId);
+        stop = null;
+      };
+    };
+
+    if (AppState.currentState !== "background") start();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background") {
+        stop?.();
+      } else if (state === "active" && !stop) {
+        start();
+        // Catch up on everything that changed while the app was away.
+        syncConnections();
+        syncMessages();
+        setProfileSyncTick((prev) => prev + 1);
       }
-    };
-
-    const unsubscribe = subscribeToProfileChanges((profileId) => {
-      void handleProfileChange(profileId);
     });
 
     return () => {
-      unsubscribe();
-    };
-  }, [user?.id]);
-
-  useEffect(() => {
-    if (!user?.id) return;
-
-    const bumpMessageSync = () => {
-      setMessageSyncTick((prev) => prev + 1);
-    };
-
-    const unsubscribe = subscribeToMessageChanges(user.id, bumpMessageSync);
-    const intervalId = setInterval(bumpMessageSync, 4000);
-
-    return () => {
-      unsubscribe();
-      clearInterval(intervalId);
+      subscription.remove();
+      stop?.();
     };
   }, [user?.id]);
 
@@ -366,9 +370,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // Paths go to the database REST API; a full Supabase URL (e.g. Storage) is used as is.
     const url = path.startsWith(SUPABASE_URL) ? path : `${DB_URL}${path}`;
+    const isRead = !options?.method || options.method === "GET";
+    const send = (init: RequestInit) => (isRead ? fetchWithTimeout(url, init, READ_TIMEOUT_MS) : fetch(url, init));
     const makeReq = (tok: string) =>
       (logBackendPayload(url, options?.method ?? "GET", typeof options?.body === "string" ? options.body : undefined),
-      fetch(url, {
+      send({
         ...options,
         headers: {
           "Content-Type": "application/json",
@@ -415,7 +421,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await saveSession(session);
       return {};
     } catch (e) {
-      return { error: "Network error. Please check your connection." };
+      return { error: e instanceof TimeoutError ? e.message : "Network error. Please check your connection." };
     }
   };
 
@@ -437,7 +443,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await loadUserData(data.user.id, data.access_token);
       return {};
     } catch (e) {
-      return { error: "Network error. Please check your connection." };
+      // The error is shown on the sign-in screen, so do not stay half signed in.
+      await clearSession();
+      return { error: e instanceof TimeoutError ? e.message : "Network error. Please check your connection." };
     }
   };
 
@@ -570,13 +578,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setConnectionSyncTick((prev) => prev + 1);
   }, []);
 
+  const notifyMessageChanged = useCallback(() => {
+    setMessageSyncTick((prev) => prev + 1);
+  }, []);
+
   return (
     <AuthContext.Provider value={{
       user, profile, membership,
       isLoading, isAuthenticated: !!user, connectionSyncTick, messageSyncTick, profileSyncTick,
       signUp, signIn, signOut, deleteAccount,
       createProfile, updateProfile, refreshProfile,
-      notifyConnectionChanged,
+      notifyConnectionChanged, notifyMessageChanged,
       apiFetch,
       getAccessToken: () => atRef.current,
     }}>
