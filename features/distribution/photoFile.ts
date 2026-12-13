@@ -60,7 +60,14 @@ export async function pickPhotos(): Promise<UploadFile[]> {
 
 /** Reads a JPG shipped with the app so it can be uploaded. */
 export async function readBuiltInPhoto(source: unknown, name: string): Promise<UploadFile> {
-  const asset = Asset.fromModule(source as number);
-  if (Platform.OS !== "web") await asset.downloadAsync();
+  let asset = Asset.fromModule(source as number);
+  if (Platform.OS !== "web") {
+    // In an Android store build this is only a resource name, which counts as "downloaded" but is
+    // not a readable file. A fresh Asset makes downloadAsync copy it to a real one.
+    if (asset.localUri && !asset.localUri.includes(":")) {
+      asset = new Asset({ name: asset.name, type: asset.type, hash: asset.hash, uri: asset.uri });
+    }
+    await asset.downloadAsync();
+  }
   return { name, mimeType: "image/jpeg", bytes: await readUri(asset.localUri ?? asset.uri) };
 }

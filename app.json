@@ -22,7 +22,7 @@
     },
     "android": {
       "package": "pk.landtrack.proptech.club",
-      "versionCode": 10,
+      "versionCode": 11,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-contained.png",
         "backgroundColor": "#FFFFFF"
