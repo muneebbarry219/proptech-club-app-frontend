@@ -2,7 +2,7 @@
   "expo": {
     "name": "PropTech Club",
     "slug": "proptech-club",
-    "version": "1.0.4",
+    "version": "1.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "scheme": "proptechclub",
@@ -15,14 +15,14 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "pk.landtrack.proptech.club",
-      "buildNumber": "6",
+      "buildNumber": "7",
       "infoPlist": {
         "NSCameraUsageDescription": "PropTech Club uses your camera so you can take and upload a profile photo within the app."
       }
     },
     "android": {
       "package": "pk.landtrack.proptech.club",
-      "versionCode": 9,
+      "versionCode": 10,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-contained.png",
         "backgroundColor": "#FFFFFF"
@@ -41,7 +41,7 @@
         "expo-image-picker",
         {
           "cameraPermission": "PropTech Club uses your camera so you can take and upload a profile photo within the app.",
-          "photosPermission": "PropTech Club uses your photo library so you can select and upload a profile photo within the app."
+          "photosPermission": "PropTech Club uses your photo library so you can select and upload profile and property project photos within the app."
         }
       ],
       "expo-web-browser"

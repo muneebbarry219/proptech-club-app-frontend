@@ -8,7 +8,7 @@ const imagePickerPlugin = [
     cameraPermission:
       "PropTech Club uses your camera so you can take and upload a profile photo within the app.",
     photosPermission:
-      "PropTech Club uses your photos so you can choose and upload a profile photo within the app.",
+      "PropTech Club uses your photo library so you can select and upload profile and property project photos within the app.",
   },
 ];
 
@@ -37,7 +37,7 @@ module.exports = ({ config }) => ({
       NSCameraUsageDescription:
         "PropTech Club uses your camera so you can take and upload a profile photo within the app.",
       NSPhotoLibraryUsageDescription:
-        "PropTech Club uses your photo library so you can select and upload a profile photo within the app.",
+        "PropTech Club uses your photo library so you can select and upload profile and property project photos within the app.",
     },
   },
   android: {
