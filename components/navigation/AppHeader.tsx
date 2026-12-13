@@ -4,6 +4,8 @@ import { usePathname, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Bell } from "lucide-react-native";
 import { useAuth } from "../../context/AuthContext";
+import { sharedLoad } from "../../utils/sharedLoad";
+import { loadUnreadMessages } from "../../utils/unreadMessages";
 import {
   connectionNotificationSnapshot,
   getReadNotificationKeys,
@@ -13,6 +15,54 @@ import {
 } from "../../app/notifications/notification-read-state";
 
 const EVENT_REMINDER_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** Events and articles rarely change, so the bell checks them less often than messages. */
+const EVENTS_AND_ARTICLES_MAX_AGE_MS = 5 * 60 * 1000;
+
+type ApiFetch = (path: string) => Promise<Response>;
+type ConnectionRow = ConnectionNotificationSnapshotRecord & {
+  requester_id: string;
+  receiver_id: string;
+  status: "pending" | "accepted" | "declined";
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+type AttendeeRow = {
+  id: string;
+  event_id?: string | null;
+  status?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+type EventRow = { id: string; event_date?: string | null };
+type ArticleRow = { id: string; published_at?: string | null };
+
+async function rowsOf<T>(res: Response): Promise<T[]> {
+  if (!res.ok) throw new Error(`Request failed: ${res.status}`);
+  return res.json();
+}
+
+async function loadConnections(apiFetch: ApiFetch, userId: string): Promise<ConnectionRow[]> {
+  const mine = `/connections?or=(requester_id.eq.${userId},receiver_id.eq.${userId})&status=in.(pending,accepted,declined)`;
+  let res = await apiFetch(`${mine}&select=id,requester_id,receiver_id,status,created_at,updated_at&order=updated_at.desc&limit=20`);
+  if (!res.ok) {
+    res = await apiFetch(`${mine}&select=id,requester_id,receiver_id,status,created_at&order=created_at.desc&limit=20`);
+  }
+  return rowsOf(res);
+}
+
+async function loadMyEvents(apiFetch: ApiFetch, userId: string): Promise<{ attendees: AttendeeRow[]; events: EventRow[] }> {
+  const mine = `/event_attendees?user_id=eq.${userId}&status=eq.confirmed`;
+  let res = await apiFetch(`${mine}&select=id,event_id,status,created_at,updated_at&order=updated_at.desc&limit=30`);
+  if (!res.ok) {
+    res = await apiFetch(`${mine}&select=id,event_id,status,created_at&order=created_at.desc&limit=30`);
+  }
+  const attendees = await rowsOf<AttendeeRow>(res);
+  const eventIds = Array.from(new Set(attendees.map((attendee) => attendee.event_id).filter(Boolean)));
+  const events = eventIds.length
+    ? await rowsOf<EventRow>(await apiFetch(`/events?id=in.(${eventIds.join(",")})&select=id,event_date`))
+    : [];
+  return { attendees, events };
+}
 
 function initials(name: string) {
   return name.split(" ").map((word) => word[0]).slice(0, 2).join("").toUpperCase();
@@ -85,30 +135,9 @@ export default function AppHeader() {
           getReadNotificationKeys(user.id),
         ]);
         const readKeySet = new Set(readNotificationKeys);
-        let res = await apiFetch(
-          `/connections?or=(requester_id.eq.${user.id},receiver_id.eq.${user.id})&status=in.(pending,accepted,declined)&select=id,requester_id,receiver_id,status,created_at,updated_at&order=updated_at.desc&limit=20`
+        const rows = await sharedLoad(
+          `connections:${user.id}:${connectionSyncTick}`, 15_000, () => loadConnections(apiFetch, user.id)
         );
-
-        if (!res.ok) {
-          res = await apiFetch(
-            `/connections?or=(requester_id.eq.${user.id},receiver_id.eq.${user.id})&status=in.(pending,accepted,declined)&select=id,requester_id,receiver_id,status,created_at&order=created_at.desc&limit=20`
-          );
-        }
-
-        if (!active) return;
-
-        if (!res.ok) {
-          setUnreadNotificationCount(0);
-          return;
-        }
-
-        const rows: Array<ConnectionNotificationSnapshotRecord & {
-          requester_id: string;
-          receiver_id: string;
-          status: "pending" | "accepted" | "declined";
-          created_at?: string | null;
-          updated_at?: string | null;
-        }> = await res.json();
         const relevantRows = rows.filter(
           (row) =>
             (row.status === "pending" && row.receiver_id === user.id) ||
@@ -123,12 +152,7 @@ export default function AppHeader() {
         }, 0);
 
         const currentSnapshot = connectionNotificationSnapshot(relevantRows);
-        const unreadMessagesRes = await apiFetch(
-          `/direct_messages?receiver_id=eq.${user.id}&is_read=eq.false&select=sender_id,created_at&order=created_at.desc`
-        );
-        const unreadMessages: Array<{ sender_id?: string | null; created_at?: string | null }> = unreadMessagesRes.ok
-          ? await unreadMessagesRes.json()
-          : [];
+        const unreadMessages = await loadUnreadMessages(apiFetch, user.id, messageSyncTick).catch(() => []);
         const latestUnreadMessageAt = unreadMessages[0]?.created_at
           ? new Date(unreadMessages[0].created_at).getTime()
           : 0;
@@ -139,31 +163,14 @@ export default function AppHeader() {
           currentSnapshot !== seenSnapshot || latestNotificationAt > seenAt ? 1 : 0;
         const messageUnreadCount = latestUnreadMessageAt > seenAt ? unreadMessageConversationCount : 0;
         let eventUnreadCount = 0;
-        let attendeesRes = await apiFetch(
-          `/event_attendees?user_id=eq.${user.id}&status=eq.confirmed&select=id,event_id,status,created_at,updated_at&order=updated_at.desc&limit=30`
-        );
+        const myEvents = await sharedLoad(
+          `events:${user.id}`, EVENTS_AND_ARTICLES_MAX_AGE_MS, () => loadMyEvents(apiFetch, user.id)
+        ).catch(() => null);
 
-        if (!attendeesRes.ok) {
-          attendeesRes = await apiFetch(
-            `/event_attendees?user_id=eq.${user.id}&status=eq.confirmed&select=id,event_id,status,created_at&order=created_at.desc&limit=30`
-          );
-        }
+        if (myEvents) {
+          const { attendees, events } = myEvents;
 
-        if (attendeesRes.ok) {
-          const attendees: Array<{
-            id: string;
-            event_id?: string | null;
-            status?: string | null;
-            created_at?: string | null;
-            updated_at?: string | null;
-          }> = await attendeesRes.json();
-          const eventIds = Array.from(new Set(attendees.map((attendee) => attendee.event_id).filter(Boolean)));
-
-          if (eventIds.length) {
-            const eventsRes = await apiFetch(
-              `/events?id=in.(${eventIds.join(",")})&select=id,event_date`
-            );
-            const events: Array<{ id: string; event_date?: string | null }> = eventsRes.ok ? await eventsRes.json() : [];
+          if (attendees.length) {
             const eventsById = new Map(events.map((eventItem) => [eventItem.id, eventItem]));
             const now = Date.now();
 
@@ -192,16 +199,17 @@ export default function AppHeader() {
             }, 0);
           }
         }
-        const articlesRes = await apiFetch(
-          `/articles?is_published=eq.true&published_at=gt.${new Date(seenAt).toISOString()}&order=published_at.desc&limit=30&select=id,published_at`
-        );
-        const unreadArticleCount = articlesRes.ok
-          ? ((await articlesRes.json()) as Array<{ id: string; published_at?: string | null }>).filter((article) => {
-              if (!article.published_at) return false;
-              return !readKeySet.has(`article-${article.id}-${article.published_at}`);
-            }).length
-          : 0;
+        const articles = await sharedLoad(
+          `articles:${user.id}:${seenAt}`, EVENTS_AND_ARTICLES_MAX_AGE_MS,
+          async () => rowsOf<ArticleRow>(await apiFetch(
+            `/articles?is_published=eq.true&published_at=gt.${new Date(seenAt).toISOString()}&order=published_at.desc&limit=30&select=id,published_at`
+          ))
+        ).catch(() => []);
+        const unreadArticleCount = articles.filter(
+          (article) => article.published_at && !readKeySet.has(`article-${article.id}-${article.published_at}`)
+        ).length;
 
+        if (!active) return;
         setUnreadNotificationCount(connectionUnreadCount + messageUnreadCount + eventUnreadCount + unreadArticleCount);
       } catch {
         if (active) setUnreadNotificationCount(0);

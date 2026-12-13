@@ -2,15 +2,17 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
   TextInput, ActivityIndicator, KeyboardAvoidingView,
-  Platform, Alert, Keyboard, Image,
+  Platform, Alert, AppState, Keyboard, Image,
 } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowLeft, Send } from "lucide-react-native";
 import { useAuth } from "../../context/AuthContext";
 import AppShell from "../../components/layout/AppShell";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../../constants/supabase";
 import { getAvatarUri } from "../../utils/getAvatarUri";
+
+const CHAT_BACKUP_SYNC_MS = 15_000;
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -124,7 +126,7 @@ export default function ChatScreen() {
   const { id, partnerId: legacyPartnerId } = useLocalSearchParams<{ id?: string; partnerId?: string }>();
   const router        = useRouter();
   const insets        = useSafeAreaInsets();
-  const { user, apiFetch, messageSyncTick, profileSyncTick } = useAuth();
+  const { user, apiFetch, messageSyncTick, notifyMessageChanged, profileSyncTick } = useAuth();
   const partnerId = id ?? legacyPartnerId ?? "";
 
   const [partner,   setPartner]   = useState<PartnerProfile | null>(null);
@@ -135,7 +137,6 @@ export default function ChatScreen() {
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   const flatListRef = useRef<FlatList>(null);
-  const channelRef = useRef<any>(null);
 
   // ── Load partner profile ───────────────────────────────────────
 
@@ -198,80 +199,24 @@ export default function ChatScreen() {
     if (!user) return;
     const unread = msgs.filter(m => m.receiver_id === user.id && !m.is_read);
     if (unread.length === 0) return;
-    await apiFetch(
+    const res = await apiFetch(
       `/direct_messages?receiver_id=eq.${user.id}&sender_id=eq.${partnerId}&is_read=eq.false`,
       { method: "PATCH", body: JSON.stringify({ is_read: true }) }
     );
+    const updated = res.ok ? await res.json().catch(() => []) : [];
+    // Only when rows really changed: this reloads the chat, which calls markAsRead again.
+    if (Array.isArray(updated) && updated.length) notifyMessageChanged();
   };
 
-  // ── Supabase Realtime subscription ────────────────────────────
+  // ── Backup check while this chat is on screen ─────────────────
+  // New messages arrive through messageSyncTick (live updates in AuthContext).
 
-  useEffect(() => {
-    if (!user || !partnerId) return;
-
-    // Subscribe via Supabase Realtime REST (websocket)
-    const wsUrl = `${SUPABASE_URL}/realtime/v1/websocket?apikey=${SUPABASE_ANON_KEY}&vsn=1.0.0`
-      .replace("https://", "wss://")
-      .replace("http://", "ws://");
-
-    const ws = new WebSocket(wsUrl);
-
-    ws.onopen = () => {
-      // Join the realtime channel for direct_messages
-      ws.send(JSON.stringify({
-        topic: "realtime:direct_messages",
-        event: "phx_join",
-        payload: {
-          config: {
-            broadcast: { self: false },
-            presence:  { key: "" },
-            postgres_changes: [{
-              event:  "*",
-              schema: "public",
-              table:  "direct_messages",
-              filter: `or(and(sender_id=eq.${user.id},receiver_id=eq.${partnerId}),and(sender_id=eq.${partnerId},receiver_id=eq.${user.id}))`,
-            }],
-          },
-        },
-        ref: "1",
-      }));
-    };
-
-    ws.onmessage = (event) => {
-      try {
-        const parsed = JSON.parse(event.data);
-        if (
-          parsed.event === "postgres_changes" &&
-          parsed.payload?.data?.type === "INSERT"
-        ) {
-          const newMsg: Message = parsed.payload.data.record;
-          setMessages(prev => {
-            // Avoid duplicates
-            if (prev.some(m => m.id === newMsg.id)) return prev;
-            return [...prev, newMsg];
-          });
-          // Mark as read immediately if it's incoming
-          if (newMsg.receiver_id === user.id) {
-            apiFetch(
-              `/direct_messages?id=eq.${newMsg.id}`,
-              { method: "PATCH", body: JSON.stringify({ is_read: true }) }
-            );
-          }
-          // Scroll to bottom
-          setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
-        }
-      } catch {}
-    };
-
-    ws.onerror = () => {};
-    ws.onclose = () => {};
-
-    channelRef.current = ws;
-
-    return () => {
-      ws.close();
-    };
-  }, [user, partnerId]);
+  useFocusEffect(useCallback(() => {
+    const intervalId = setInterval(() => {
+      if (AppState.currentState !== "background") loadMessages();
+    }, CHAT_BACKUP_SYNC_MS);
+    return () => clearInterval(intervalId);
+  }, [loadMessages]));
 
   // ── Auto-scroll on new messages ────────────────────────────────
 
