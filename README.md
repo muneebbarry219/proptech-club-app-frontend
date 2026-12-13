@@ -5,7 +5,7 @@ PropTech Club is the LandTrack community app for Pakistan's real estate industry
 - **Platforms:** Android, iOS and web, from one Expo codebase
 - **Backend:** Supabase (Postgres, Auth, Storage, Realtime). There is no separate server.
 - **Android / iOS id:** `pk.landtrack.proptech.club`
-- **Current version:** `1.1.0` (Android `versionCode` 10, iOS `buildNumber` 7), from `app.json`
+- **Current version:** `1.1.0` (Android `versionCode` 11, iOS `buildNumber` 7), from `app.json`
 
 ---
 
@@ -322,7 +322,7 @@ Use **Squash and merge** for small PRs so `main` keeps one commit per change.
 ## Known gaps and next steps
 
 - **Document upload on phones:** NTN / CNIC upload has been tested on web. It still needs a test on a real Android and iPhone build.
-- **Next store release:** `app.json` is set to `1.1.0` (Android `versionCode` 10, iOS `buildNumber` 7). Raise it again before the release after that.
+- **Next store release:** `app.json` is set to `1.1.0` (Android `versionCode` 11, iOS `buildNumber` 7). Raise it again before the release after that.
 - **Admin identity:** the community admin is a hard-coded user id (`ADMIN_USER_ID`) in several screens, while Property Distribution uses the `dist_admins` table. Moving the whole app to the table would allow more than one admin.
 - **Older tables:** the Property Distribution tables have full RLS. The older community tables should get the same RLS review.
 - **Automated tests:** the repo has no test suite yet. Start with the business rules in `features/distribution/logic.ts`.
