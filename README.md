@@ -260,7 +260,7 @@ git push -u origin feature/my-change
 
 A PR is ready to merge when:
 
-- [ ] The **CI** check is green. It runs `npx tsc --noEmit` and bundles the app for Android, iOS and web (`.github/workflows/ci.yml`)
+- [ ] `npx tsc --noEmit` passes with no errors
 - [ ] The app starts and the changed screens were tried on Android, and on iOS or web where relevant
 - [ ] The description says what changed, why, and how it was tested, with screenshots for UI changes
 - [ ] Any database change is a new migration file (see below)
