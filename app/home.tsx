@@ -131,7 +131,8 @@ export default function HomeScreen() {
 
   return (
     <AppShell>
-      <View style={s.screen}>
+      {/* The whole page scrolls, so the cards never leave the articles without room. */}
+      <ScrollView style={s.screen} contentContainerStyle={s.screenContent} showsVerticalScrollIndicator={false}>
         <View style={[s.heroBanner, { height: heroHeight }]}>
           <ExpoImage source={{ uri: HERO_IMAGE }} style={StyleSheet.absoluteFillObject} contentFit="cover" />
           <LinearGradient
@@ -272,7 +273,7 @@ export default function HomeScreen() {
               </TouchableOpacity>
             ) : null}
           </View>
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.insightsScrollContent}>
+          <View style={s.insightsList}>
             {insights.length ? (
               insights.map((insight) => (
                 <TouchableOpacity
@@ -312,9 +313,9 @@ export default function HomeScreen() {
                 </Text>
               </View>
             )}
-          </ScrollView>
+          </View>
         </View>
-      </View>
+      </ScrollView>
 
       <AuthRequiredModal visible={showAuthPrompt} onClose={() => setShowAuthPrompt(false)} />
     </AppShell>
@@ -323,6 +324,7 @@ export default function HomeScreen() {
 
 const s = StyleSheet.create({
   screen: { flex: 1 },
+  screenContent: { paddingBottom: 40 },
   heroBanner: { marginHorizontal: 16, marginTop: 16, borderRadius: 24, overflow: "hidden" },
   heroContent: { flex: 1, justifyContent: "flex-end", padding: 20 },
   heroEyebrow: { color: "rgba(255,255,255,0.72)", fontSize: 11, fontFamily: "Outfit_600SemiBold", letterSpacing: 0, marginBottom: 3 },
@@ -414,7 +416,7 @@ const s = StyleSheet.create({
   distributionArrow: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
   distributionTitle: { color: "#fff", fontSize: 18, fontFamily: "Outfit_600SemiBold", letterSpacing: 0 },
   distributionText: { color: "rgba(255,255,255,0.85)", fontSize: 13, fontFamily: "Outfit_400Regular", letterSpacing: 0, marginTop: 2 },
-  insightsSection: { flex: 1, marginTop: 28 },
+  insightsSection: { marginTop: 28 },
   insightsHeader: {
     flexDirection: "row",
     alignItems: "center",
@@ -447,10 +449,9 @@ const s = StyleSheet.create({
     letterSpacing: 0,
     color: "#312FB8",
   },
-  insightsScrollContent: {
+  insightsList: {
     paddingHorizontal: 16,
     gap: 10,
-    paddingBottom: 8,
   },
   insightCard: {
     backgroundColor: "#fff",
