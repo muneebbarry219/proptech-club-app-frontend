@@ -14,7 +14,10 @@ type EventRow = {
   description: string | null; location: string | null; cover_image: string | null;
   event_type: string; is_past: boolean; member_only: boolean;
   registration_type: "open" | "exclusive"; registration_deadline: string | null;
+  is_published?: boolean;
 };
+
+const EVENT_FIELDS = "id,title,description,event_date,venue,location,cover_image,event_type,is_past,member_only,registration_type,registration_deadline,is_published";
 
 function formatDate(value: string) {
   return new Date(value).toLocaleString("en-PK", {
@@ -24,7 +27,9 @@ function formatDate(value: string) {
 
 export default function EventsScreen() {
   const router = useRouter();
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, apiFetch } = useAuth();
+  // The admin also sees draft (unpublished) events, marked "Draft".
+  const isAdmin = isAuthenticated && user?.id === ADMIN_USER_ID;
   const canAddEvents = Platform.OS === "android" && isAuthenticated && user?.id === ADMIN_USER_ID;
   const [events, setEvents] = useState<EventRow[]>([]);
   const [attendeeCounts, setAttendeeCounts] = useState<Record<string, number>>({});
@@ -34,10 +39,12 @@ export default function EventsScreen() {
 
   const loadEvents = useCallback(async () => {
     try {
-      const response = await fetch(
-        `${SUPABASE_URL}/rest/v1/events?is_published=eq.true&order=is_past.asc,event_date.asc&select=id,title,description,event_date,venue,location,cover_image,event_type,is_past,member_only,registration_type,registration_deadline`,
-        { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` } }
-      );
+      const response = isAdmin
+        ? await apiFetch(`/events?order=is_past.asc,event_date.asc&select=${EVENT_FIELDS}`)
+        : await fetch(
+          `${SUPABASE_URL}/rest/v1/events?is_published=eq.true&order=is_past.asc,event_date.asc&select=${EVENT_FIELDS}`,
+          { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` } }
+        );
       if (response.ok) {
         const rows: EventRow[] = await response.json();
         setEvents(rows);
@@ -54,7 +61,7 @@ export default function EventsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [isAdmin, apiFetch]);
 
   useEffect(() => { void loadEvents(); }, [loadEvents]);
   useEffect(() => {
@@ -94,6 +101,11 @@ export default function EventsScreen() {
                 {coverSource ? <Image source={coverSource} style={s.cardCover} /> : <View style={s.cardCoverFallback}><CalendarDays size={28} color="#FFF" /></View>}
                 <View style={s.cardBody}>
                   <View style={s.badgesRow}>
+                    {item.is_published === false && (
+                      <View style={[s.badge, s.draftBadge]}>
+                        <Text style={[s.badgeText, s.draftBadgeText]}>DRAFT · ONLY YOU CAN SEE THIS</Text>
+                      </View>
+                    )}
                     {item.registration_type === "exclusive" && (
                       <View style={[s.badge, registrationClosed ? s.closedBadge : s.openBadge]}>
                         <Text style={[s.badgeText, registrationClosed ? s.closedBadgeText : s.openBadgeText]}>{registrationClosed ? "REGISTRATIONS CLOSED" : "REGISTRATIONS OPEN"}</Text>
@@ -158,6 +170,7 @@ const s = StyleSheet.create({
   memberBadge: { backgroundColor: "#F4EBFF" }, memberBadgeText: { color: "#6941C6" },
   publicBadge: { backgroundColor: "#EAF7F2" }, publicBadgeText: { color: "#087A5B" },
   openBadge: { backgroundColor: "#E7F8EE" }, openBadgeText: { color: "#087A46" },
+  draftBadge: { backgroundColor: "#FFF4D6" }, draftBadgeText: { color: "#8A5300" },
   closedBadge: { backgroundColor: "#FEF3F2" }, closedBadgeText: { color: "#B42318" },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 0, marginHorizontal: 0 },
   metaText: { flex: 1, fontSize: 12, color: "#312FB8", fontFamily: "Outfit_600SemiBold" },
