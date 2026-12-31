@@ -6,6 +6,7 @@ import AppShell from "../../components/layout/AppShell";
 import { useAuth } from "../../context/AuthContext";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "../../constants/supabase";
 import { getEventCoverSource } from "../../utils/eventOverrides";
+import { DEFAULT_CONVENTION_COVER } from "../../features/eventPass/layout";
 
 const ADMIN_USER_ID = "59a93ce0-0570-4f71-897a-162b72decf7e";
 
@@ -15,9 +16,10 @@ type EventRow = {
   event_type: string; is_past: boolean; member_only: boolean;
   registration_type: "open" | "exclusive"; registration_deadline: string | null;
   is_published?: boolean;
+  pass_enabled?: boolean;
 };
 
-const EVENT_FIELDS = "id,title,description,event_date,venue,location,cover_image,event_type,is_past,member_only,registration_type,registration_deadline,is_published";
+const EVENT_FIELDS = "id,title,description,event_date,venue,location,cover_image,event_type,is_past,member_only,registration_type,registration_deadline,is_published,pass_enabled";
 
 function formatDate(value: string) {
   return new Date(value).toLocaleString("en-PK", {
@@ -96,7 +98,7 @@ export default function EventsScreen() {
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadEvents(); }} colors={["#312FB8"]} />}
             renderItem={({ item }) => {
               const registrationClosed = item.is_past || (!!item.registration_deadline && new Date(item.registration_deadline).getTime() <= now);
-              const coverSource = getEventCoverSource(item);
+              const coverSource = getEventCoverSource(item) ?? (item.pass_enabled ? DEFAULT_CONVENTION_COVER : null);
               return <TouchableOpacity style={s.card} activeOpacity={0.88} onPress={() => router.push(`/events/${item.id}` as any)}>
                 {coverSource ? <Image source={coverSource} style={s.cardCover} /> : <View style={s.cardCoverFallback}><CalendarDays size={28} color="#FFF" /></View>}
                 <View style={s.cardBody}>

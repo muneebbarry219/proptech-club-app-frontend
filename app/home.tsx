@@ -10,6 +10,7 @@ import AuthRequiredModal from "../components/modals/AuthRequiredModal";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "../constants/supabase";
 import { getArticleCoverUrl } from "../utils/getArticleCoverUrl";
 import { type PassEvent, fetchUpcomingPassEvent } from "../features/eventPass/api";
+import { DEFAULT_CONVENTION_COVER } from "../features/eventPass/layout";
 
 const HERO_IMAGE = "https://images.unsplash.com/photo-1571917687771-094c2a557ed4?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1080";
 const DISTRIBUTION_IMAGE = require("../assets/distribution/projects/grove-residency/photo-tower-aerial.jpg");
@@ -207,23 +208,17 @@ export default function HomeScreen() {
             accessibilityRole="button"
             accessibilityLabel={`${passEvent.title}: get your free entry pass`}
           >
-            {passEvent.cover_image ? (
-              <ExpoImage source={{ uri: passEvent.cover_image }} style={StyleSheet.absoluteFillObject} contentFit="cover" />
-            ) : null}
+            <ExpoImage
+              source={passEvent.cover_image ? { uri: passEvent.cover_image } : DEFAULT_CONVENTION_COVER}
+              style={StyleSheet.absoluteFillObject}
+              contentFit="cover"
+            />
             <LinearGradient
-              colors={passEvent.cover_image
-                ? ["rgba(11,10,46,0.35)", "rgba(27,25,106,0.78)", "rgba(27,25,106,0.97)"]
-                : ["#3B2A9A", "#1B196A", "#0B0A2E"]}
+              colors={["rgba(11,10,46,0.25)", "rgba(27,25,106,0.7)", "rgba(27,25,106,0.96)"]}
               start={{ x: 0, y: 0 }}
               end={{ x: 0, y: 1 }}
               style={StyleSheet.absoluteFillObject}
             />
-            {!passEvent.cover_image ? (
-              <>
-                <View style={s.conventionGlowLg} />
-                <View style={s.conventionGlowSm} />
-              </>
-            ) : null}
             <View style={s.conventionBadge}>
               <Ticket size={13} color="#1B196A" strokeWidth={2.4} />
               <Text style={s.conventionBadgeText}>FREE ENTRY PASS</Text>
@@ -410,8 +405,6 @@ const s = StyleSheet.create({
   greetingName: { color: "#fff", fontSize: 20, lineHeight: 24, fontFamily: "Outfit_700Bold", letterSpacing: 0 },
   greetingSubtitle: { color: "#C8C5FF", fontSize: 12.5, lineHeight: 16, fontFamily: "Outfit_300Light", letterSpacing: 0, marginTop: 3, maxWidth: 320 },
   conventionCard: { marginHorizontal: 16, marginTop: 14, borderRadius: 22, overflow: "hidden", minHeight: 236, backgroundColor: "#1B196A" },
-  conventionGlowLg: { position: "absolute", right: -40, top: -50, width: 190, height: 190, borderRadius: 95, backgroundColor: "rgba(160,130,255,0.22)" },
-  conventionGlowSm: { position: "absolute", right: 60, top: 70, width: 70, height: 70, borderRadius: 35, backgroundColor: "rgba(245,165,36,0.16)" },
   conventionBadge: {
     position: "absolute", top: 16, left: 16, flexDirection: "row", alignItems: "center", gap: 6,
     backgroundColor: "#F5A524", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5,

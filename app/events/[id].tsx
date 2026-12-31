@@ -15,6 +15,7 @@ import AuthRequiredModal from "../../components/modals/AuthRequiredModal";
 import EventRegistrationModal, { type RegistrationQuestion } from "../../components/modals/EventRegistrationModal";
 import { getAvatarUri } from "../../utils/getAvatarUri";
 import EventPassCard from "../../features/eventPass/EventPassCard";
+import { DEFAULT_CONVENTION_COVER } from "../../features/eventPass/layout";
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -544,7 +545,7 @@ export default function EventDetailScreen() {
   const isMemberOnly = !!event.member_only;
   const registrationRequired = event.registration_type === "exclusive";
   const registrationClosed = !!event.registration_deadline && new Date(event.registration_deadline).getTime() <= now;
-  const coverSource = getEventCoverSource(event);
+  const coverSource = getEventCoverSource(event) ?? (event.pass_enabled ? DEFAULT_CONVENTION_COVER : null);
 
   return (
     <View style={[s.container, { paddingTop: insets.top }]}>

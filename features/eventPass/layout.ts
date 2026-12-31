@@ -14,6 +14,8 @@ export const PASS_TEXT_COLOR = "#FFFFFF";
 export const PASS_FIELD_MAX = 80;
 
 export const DEFAULT_PASS_TEMPLATE = require("../../assets/events/pass-template-default.png");
+/** Banner for a pass event that has no cover picture yet. */
+export const DEFAULT_CONVENTION_COVER = require("../../assets/events/convention-cover-default.jpg");
 
 export function passSubtitle(designation: string, company: string) {
   return [designation.trim(), company.trim()].filter(Boolean).join(" - ");
