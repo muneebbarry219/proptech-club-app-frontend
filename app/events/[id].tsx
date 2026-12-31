@@ -638,7 +638,6 @@ export default function EventDetailScreen() {
           <View style={s.ctaWrap}>
             <EventPassCard
               eventId={event.id}
-              templateUrl={event.pass_template_url ?? null}
               onRequireAuth={() => setShowAuthPrompt(true)}
             />
           </View>

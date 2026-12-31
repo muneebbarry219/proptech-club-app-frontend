@@ -17,9 +17,23 @@ type EventRow = {
   registration_type: "open" | "exclusive"; registration_deadline: string | null;
   is_published?: boolean;
   pass_enabled?: boolean;
+  end_date?: string | null;
 };
 
-const EVENT_FIELDS = "id,title,description,event_date,venue,location,cover_image,event_type,is_past,member_only,registration_type,registration_deadline,is_published,pass_enabled";
+/** Entry-pass events first, then upcoming by date, then past ones. Uses the dates, not only the is_past flag, which can be stale. */
+function sortEvents(rows: EventRow[]): EventRow[] {
+  const now = Date.now();
+  const isOver = (e: EventRow) => e.is_past || new Date(e.end_date ?? e.event_date).getTime() < now;
+  const rank = (e: EventRow) => (isOver(e) ? 2 : e.pass_enabled ? 0 : 1);
+  return [...rows].sort((a, b) => {
+    const r = rank(a) - rank(b);
+    if (r !== 0) return r;
+    const diff = new Date(a.event_date).getTime() - new Date(b.event_date).getTime();
+    return rank(a) === 2 ? -diff : diff;
+  });
+}
+
+const EVENT_FIELDS = "id,title,description,event_date,end_date,venue,location,cover_image,event_type,is_past,member_only,registration_type,registration_deadline,is_published,pass_enabled";
 
 function formatDate(value: string) {
   return new Date(value).toLocaleString("en-PK", {
@@ -49,7 +63,7 @@ export default function EventsScreen() {
         );
       if (response.ok) {
         const rows: EventRow[] = await response.json();
-        setEvents(rows);
+        setEvents(sortEvents(rows));
         const counts = await Promise.all(rows.map(async event => {
           const countResponse = await fetch(`${SUPABASE_URL}/rest/v1/event_attendees?event_id=eq.${event.id}&status=eq.confirmed&select=id`, { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, Prefer: "count=exact" } });
           const count = Number(countResponse.headers.get("content-range")?.split("/")[1] ?? 0);
@@ -108,7 +122,12 @@ export default function EventsScreen() {
                         <Text style={[s.badgeText, s.draftBadgeText]}>DRAFT · ONLY YOU CAN SEE THIS</Text>
                       </View>
                     )}
-                    {item.registration_type === "exclusive" && (
+                    {item.pass_enabled && !item.is_past && (
+                      <View style={[s.badge, s.passBadge]}>
+                        <Text style={[s.badgeText, s.passBadgeText]}>FREE ENTRY PASS</Text>
+                      </View>
+                    )}
+                    {item.registration_type === "exclusive" && !item.pass_enabled && (
                       <View style={[s.badge, registrationClosed ? s.closedBadge : s.openBadge]}>
                         <Text style={[s.badgeText, registrationClosed ? s.closedBadgeText : s.openBadgeText]}>{registrationClosed ? "REGISTRATIONS CLOSED" : "REGISTRATIONS OPEN"}</Text>
                       </View>
@@ -172,6 +191,7 @@ const s = StyleSheet.create({
   memberBadge: { backgroundColor: "#F4EBFF" }, memberBadgeText: { color: "#6941C6" },
   publicBadge: { backgroundColor: "#EAF7F2" }, publicBadgeText: { color: "#087A5B" },
   openBadge: { backgroundColor: "#E7F8EE" }, openBadgeText: { color: "#087A46" },
+  passBadge: { backgroundColor: "#FFF1D6" }, passBadgeText: { color: "#8A5300" },
   draftBadge: { backgroundColor: "#FFF4D6" }, draftBadgeText: { color: "#8A5300" },
   closedBadge: { backgroundColor: "#FEF3F2" }, closedBadgeText: { color: "#B42318" },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 0, marginHorizontal: 0 },

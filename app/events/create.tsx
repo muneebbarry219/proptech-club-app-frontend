@@ -70,6 +70,8 @@ export default function CreateEventScreen() {
   const [registrationChoice, setRegistrationChoice] = useState<RegistrationChoice>(null);
   const [registrationUrl, setRegistrationUrl] = useState("");
   const [featured, setFeatured] = useState(false);
+  // Off = saved as a draft that only the admin can see.
+  const [publish, setPublish] = useState(true);
   const [addSpeakers, setAddSpeakers] = useState<boolean | null>(null);
   const [addSponsors, setAddSponsors] = useState<boolean | null>(null);
   const [speakers, setSpeakers] = useState<SpeakerDraft[]>([]);
@@ -109,7 +111,7 @@ export default function CreateEventScreen() {
         setVenue(event.venue ?? ""); setLocation(event.location ?? "");
         setEventType(event.event_type ?? "meetup"); setRegistrationChoice(event.registration_type === "exclusive" ? "required" : "not_required");
         setRegistrationUrl(event.registration_url ?? "");
-        setFeatured(!!event.is_featured); setCoverUri(event.cover_image ?? null);
+        setFeatured(!!event.is_featured); setPublish(event.is_published !== false); setCoverUri(event.cover_image ?? null);
         setPassColumnKnown("pass_enabled" in event);
         setPassEnabled(!!event.pass_enabled); setPassTemplateUri(event.pass_template_url ?? null);
         if (event.pass_enabled) void countPasses(apiFetch, id).then(setPassCount);
@@ -239,7 +241,8 @@ export default function CreateEventScreen() {
         registration_url: null,
         registration_deadline: registrationChoice === "required" ? registrationDeadline : null,
         is_featured: featured, is_past: new Date(startsAt) < new Date(),
-        is_published: isEditing, member_only: false,
+        // New events stay hidden until speakers and sponsors are saved; the final PATCH below sets the chosen state.
+        is_published: isEditing && publish, member_only: false,
         // Only sent once the pass migration has run, so other events still save before it.
         ...(passEnabled || passColumnKnown
           ? { pass_enabled: passEnabled, ...(passTemplateUri?.startsWith("http") || !passTemplateUri ? { pass_template_url: passTemplateUri } : {}) }
@@ -324,10 +327,13 @@ export default function CreateEventScreen() {
         const response = await apiFetch("/event_sponsors", { method: "POST", body: JSON.stringify(rows) });
         if (!response.ok) throw new Error("The event was saved, but sponsor details could not be published.");
       }
-      const publishResponse = await apiFetch(`/events?id=eq.${eventId}`, { method: "PATCH", body: JSON.stringify({ is_published: true }) });
+      const publishResponse = await apiFetch(`/events?id=eq.${eventId}`, { method: "PATCH", body: JSON.stringify({ is_published: publish }) });
       if (!publishResponse.ok) throw new Error("The event details were saved but could not be published.");
 
-      Alert.alert(isEditing ? "Event updated" : "Event published", isEditing ? "Your changes are now live." : "The event is now live.", [
+      Alert.alert(
+        !publish ? "Draft saved" : isEditing ? "Event updated" : "Event published",
+        !publish ? "Only you can see this event. Turn on Publish when it is ready." : isEditing ? "Your changes are now live." : "The event is now live.",
+        [
         { text: "View event", onPress: () => router.replace(`/events/${eventId}` as any) },
       ]);
     } catch (error) {
@@ -443,6 +449,10 @@ export default function CreateEventScreen() {
         </View>
         <Toggle label="Feature this event" value={featured} onValueChange={setFeatured} />
         <View style={s.configCard}>
+          <Toggle label="Publish (visible to all users)" value={publish} onValueChange={setPublish} />
+          <Text style={s.configHint}>{publish ? "Everyone can see this event after you save." : "Draft: only you can see this event. Turn this on when it is ready."}</Text>
+        </View>
+        <View style={s.configCard}>
           <Text style={s.configTitle}>Add speakers?</Text>
           <View style={s.chips}><Chip label="Yes" active={addSpeakers === true} onPress={() => setAddSpeakers(true)} /><Chip label="No" active={addSpeakers === false} onPress={() => { setAddSpeakers(false); setSpeakers([]); }} /></View>
           {addSpeakers && <>
@@ -470,7 +480,7 @@ export default function CreateEventScreen() {
           </>}
         </View>
         <TouchableOpacity style={[s.publish, saving && s.disabled]} disabled={saving} onPress={save}>
-          {saving ? <ActivityIndicator color="#FFF" /> : <><CalendarDays size={18} color="#FFF" /><Text style={s.publishText}>{isEditing ? "Save changes" : "Publish event"}</Text></>}
+          {saving ? <ActivityIndicator color="#FFF" /> : <><CalendarDays size={18} color="#FFF" /><Text style={s.publishText}>{!publish ? "Save as draft" : isEditing ? "Save changes" : "Publish event"}</Text></>}
         </TouchableOpacity>
         {isEditing && <TouchableOpacity style={s.deleteButton} disabled={saving} onPress={deleteEvent}><Trash2 size={17} color="#B42318" /><Text style={s.deleteText}>Delete event</Text></TouchableOpacity>}
       </ScrollView>
