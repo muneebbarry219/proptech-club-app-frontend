@@ -14,6 +14,8 @@ import { getEventCoverSource } from "../../utils/eventOverrides";
 import AuthRequiredModal from "../../components/modals/AuthRequiredModal";
 import EventRegistrationModal, { type RegistrationQuestion } from "../../components/modals/EventRegistrationModal";
 import { getAvatarUri } from "../../utils/getAvatarUri";
+import EventPassCard from "../../features/eventPass/EventPassCard";
+import { DEFAULT_CONVENTION_COVER } from "../../features/eventPass/layout";
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -35,6 +37,9 @@ interface EventDetail {
   is_past: boolean;
   is_featured: boolean;
   member_only?: boolean;
+  is_published?: boolean;
+  pass_enabled?: boolean;
+  pass_template_url?: string | null;
 }
 
 interface Speaker {
@@ -367,7 +372,8 @@ export default function EventDetailScreen() {
     if (!id) return;
     try {
       const [evRes, spkRes, spsRes, agRes, attRes, questionsRes] = await Promise.all([
-        publicFetch(`/events?id=eq.${id}&select=*`),
+        // Signed in, the admin also sees an event that is not published yet.
+        isAuthenticated ? apiFetch(`/events?id=eq.${id}&select=*`) : publicFetch(`/events?id=eq.${id}&select=*`),
         publicFetch(`/event_speakers?event_id=eq.${id}&select=*&order=is_keynote.desc,sort_order.asc`),
         publicFetch(`/event_sponsors?event_id=eq.${id}&select=*&order=sort_order.asc`),
         publicFetch(`/event_agenda?event_id=eq.${id}&select=*&order=day_number.asc,sort_order.asc`),
@@ -539,7 +545,7 @@ export default function EventDetailScreen() {
   const isMemberOnly = !!event.member_only;
   const registrationRequired = event.registration_type === "exclusive";
   const registrationClosed = !!event.registration_deadline && new Date(event.registration_deadline).getTime() <= now;
-  const coverSource = getEventCoverSource(event);
+  const coverSource = getEventCoverSource(event) ?? (event.pass_enabled ? DEFAULT_CONVENTION_COVER : null);
 
   return (
     <View style={[s.container, { paddingTop: insets.top }]}>
@@ -620,8 +626,25 @@ export default function EventDetailScreen() {
           </TouchableOpacity>
         )}
 
+        {/* ── Draft notice (admin only sees unpublished events) ── */}
+        {event.is_published === false && (
+          <View style={s.draftNotice}>
+            <Text style={s.draftNoticeText}>Draft: not published. Only the admin can see this event.</Text>
+          </View>
+        )}
+
+        {/* ── Entry pass (replaces registration on pass events) ── */}
+        {!isPast && event.pass_enabled && (
+          <View style={s.ctaWrap}>
+            <EventPassCard
+              eventId={event.id}
+              onRequireAuth={() => setShowAuthPrompt(true)}
+            />
+          </View>
+        )}
+
         {/* ── Registration CTA (upcoming events) ── */}
-        {!isPast && registrationRequired && (
+        {!isPast && registrationRequired && !event.pass_enabled && (
           <View style={s.ctaWrap}>
             {event.registration_deadline && (
               <View style={[s.deadlineCard, registrationClosed && s.deadlineCardClosed]}>
@@ -915,6 +938,8 @@ const s = StyleSheet.create({
   reportBarBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#EF9F27", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
   reportBarBtnTxt: { fontSize: 12, fontFamily: "Outfit_700Bold", color: "#412402" },
   ctaWrap: { paddingHorizontal: 16, marginTop: 10, marginBottom: 18 },
+  draftNotice: { marginHorizontal: 16, marginTop: 12, padding: 10, borderRadius: 12, backgroundColor: "#FFF8E7", borderWidth: 1, borderColor: "#F5D27A" },
+  draftNoticeText: { color: "#633806", fontSize: 12, fontFamily: "Outfit_600SemiBold", textAlign: "center" },
   deadlineCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 13, borderRadius: 14, backgroundColor: "#FFF7E8", borderWidth: 1, borderColor: "rgba(239,159,39,0.28)", marginBottom: 10 },
   deadlineCardClosed: { backgroundColor: "#FEF3F2", borderColor: "#FDA29B" },
   deadlineTitle: { color: "#633806", fontSize: 13, fontFamily: "Outfit_700Bold" },
