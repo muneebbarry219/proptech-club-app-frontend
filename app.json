@@ -26,7 +26,11 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-contained.png",
         "backgroundColor": "#FFFFFF"
-      }
+      },
+      "blockedPermissions": [
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.ACCESS_MEDIA_LOCATION"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -44,7 +48,16 @@
           "photosPermission": "PropTech Club uses your photo library so you can select and upload profile and property project photos within the app."
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "PropTech Club uses your photo library so you can select and upload profile and property project photos within the app.",
+          "savePhotosPermission": "PropTech Club saves your event entry pass to your photo library.",
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": []
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

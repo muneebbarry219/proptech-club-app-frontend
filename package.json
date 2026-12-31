@@ -28,6 +28,7 @@
     "expo-image-picker": "~55.0.22",
     "expo-linear-gradient": "~55.0.16",
     "expo-linking": "~55.0.16",
+    "expo-media-library": "~55.0.21",
     "expo-router": "~55.0.17",
     "expo-sharing": "~55.0.25",
     "expo-status-bar": "~55.0.6",
@@ -39,6 +40,7 @@
     "react-native-safe-area-context": "~5.6.2",
     "react-native-screens": "~4.23.0",
     "react-native-svg": "15.15.3",
+    "react-native-view-shot": "4.0.3",
     "react-native-web": "^0.21.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },

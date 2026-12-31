@@ -102,3 +102,12 @@ export async function uploadEventGalleryImage(
   const { ext, mimeType } = getMime(localUri);
   return uploadFileToSupabase(localUri, mimeType, "event-gallery", `${eventId}/${imageId}.${ext}`, accessToken);
 }
+
+export async function uploadEventPassTemplate(
+  localUri: string,
+  eventId: string,
+  accessToken: string
+): Promise<string | null> {
+  const { ext, mimeType } = getMime(localUri);
+  return uploadFileToSupabase(localUri, mimeType, "event-gallery", `${eventId}/pass-template.${ext}`, accessToken);
+}

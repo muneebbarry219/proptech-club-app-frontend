@@ -5,10 +5,13 @@ import {
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ArrowLeft, CalendarDays, ImagePlus, Plus, Trash2 } from "lucide-react-native";
+import { ArrowLeft, CalendarDays, FileSpreadsheet, ImagePlus, Plus, Trash2 } from "lucide-react-native";
 import * as ImagePicker from "expo-image-picker";
 import { useAuth } from "../../context/AuthContext";
-import { uploadEventCover, uploadEventSpeakerImage, uploadEventSponsorLogo } from "../../utils/uploadAvatar";
+import { uploadEventCover, uploadEventPassTemplate, uploadEventSpeakerImage, uploadEventSponsorLogo } from "../../utils/uploadAvatar";
+import { countPasses, fetchPassReport } from "../../features/eventPass/api";
+import { exportPassesToExcel } from "../../features/eventPass/report";
+import { DEFAULT_PASS_TEMPLATE } from "../../features/eventPass/layout";
 
 const ADMIN_USER_ID = "59a93ce0-0570-4f71-897a-162b72decf7e";
 const EVENT_TYPES = ["meetup", "workshop", "webinar", "conference", "convention"];
@@ -73,6 +76,12 @@ export default function CreateEventScreen() {
   const [sponsors, setSponsors] = useState<SponsorDraft[]>([]);
   const [questions, setQuestions] = useState<QuestionDraft[]>([]);
   const [coverUri, setCoverUri] = useState<string | null>(null);
+  // Entry pass. passColumnKnown: the database has the pass columns (the pass migration has run).
+  const [passEnabled, setPassEnabled] = useState(false);
+  const [passTemplateUri, setPassTemplateUri] = useState<string | null>(null);
+  const [passColumnKnown, setPassColumnKnown] = useState(false);
+  const [passCount, setPassCount] = useState<number | null>(null);
+  const [exportingPasses, setExportingPasses] = useState(false);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(isEditing);
 
@@ -101,6 +110,9 @@ export default function CreateEventScreen() {
         setEventType(event.event_type ?? "meetup"); setRegistrationChoice(event.registration_type === "exclusive" ? "required" : "not_required");
         setRegistrationUrl(event.registration_url ?? "");
         setFeatured(!!event.is_featured); setCoverUri(event.cover_image ?? null);
+        setPassColumnKnown("pass_enabled" in event);
+        setPassEnabled(!!event.pass_enabled); setPassTemplateUri(event.pass_template_url ?? null);
+        if (event.pass_enabled) void countPasses(apiFetch, id).then(setPassCount);
         const [speakerResponse, speakerContactResponse, sponsorResponse, questionResponse] = await Promise.all([
           apiFetch(`/event_speakers?event_id=eq.${id}&select=*&order=sort_order.asc`),
           apiFetch(`/event_speaker_contacts?event_id=eq.${id}&select=speaker_id,phone,email`),
@@ -153,6 +165,34 @@ export default function CreateEventScreen() {
     }
   };
 
+  const pickPassTemplate = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) return Alert.alert("Permission needed", "Allow photo access to choose the pass design.");
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 1 });
+    if (result.canceled || !result.assets[0]) return;
+    const asset = result.assets[0];
+    const ratio = asset.width / asset.height;
+    if (Math.abs(ratio - 0.8) > 0.01 || asset.width < 1000) {
+      Alert.alert("Wrong size", `The pass design must be 1280 × 1600 pixels (4:5). This image is ${asset.width} × ${asset.height}.`);
+      return;
+    }
+    setPassTemplateUri(asset.uri);
+  };
+
+  const exportPasses = async () => {
+    if (!id) return;
+    setExportingPasses(true);
+    try {
+      const rows = await fetchPassReport(apiFetch, id);
+      if (!rows.length) return Alert.alert("No passes yet", "Nobody has created a pass for this event yet.");
+      await exportPassesToExcel(rows, title || "event");
+    } catch (error) {
+      Alert.alert("Export failed", error instanceof Error ? error.message : "Please try again.");
+    } finally {
+      setExportingPasses(false);
+    }
+  };
+
   const updateSpeaker = (speakerId: string, values: Partial<SpeakerDraft>) => setSpeakers(current => current.map(item => item.id === speakerId ? { ...item, ...values } : item));
   const updateSponsor = (sponsorId: string, values: Partial<SponsorDraft>) => setSponsors(current => current.map(item => item.id === sponsorId ? { ...item, ...values } : item));
 
@@ -200,6 +240,10 @@ export default function CreateEventScreen() {
         registration_deadline: registrationChoice === "required" ? registrationDeadline : null,
         is_featured: featured, is_past: new Date(startsAt) < new Date(),
         is_published: isEditing, member_only: false,
+        // Only sent once the pass migration has run, so other events still save before it.
+        ...(passEnabled || passColumnKnown
+          ? { pass_enabled: passEnabled, ...(passTemplateUri?.startsWith("http") || !passTemplateUri ? { pass_template_url: passTemplateUri } : {}) }
+          : {}),
       };
       const response = await apiFetch(isEditing ? `/events?id=eq.${id}` : "/events", {
         method: isEditing ? "PATCH" : "POST", body: JSON.stringify(payload),
@@ -224,6 +268,15 @@ export default function CreateEventScreen() {
         if (!coverResponse.ok) throw new Error("The event cover was uploaded but could not be attached to the event.");
       }
 
+      if (passEnabled && passTemplateUri && !passTemplateUri.startsWith("http")) {
+        const token = getAccessToken();
+        const uploaded = token ? await uploadEventPassTemplate(passTemplateUri, eventId, token) : null;
+        if (!uploaded) throw new Error("The pass design could not be uploaded.");
+        const templateResponse = await apiFetch(`/events?id=eq.${eventId}`, {
+          method: "PATCH", body: JSON.stringify({ pass_template_url: `${uploaded}?v=${Date.now()}` }),
+        });
+        if (!templateResponse.ok) throw new Error("The pass design was uploaded but could not be attached to the event.");
+      }
 
       const token = getAccessToken();
       if (!token) throw new Error("Your admin session expired. Please sign in again.");
@@ -364,6 +417,30 @@ export default function CreateEventScreen() {
             </View>
           </>}
         </View>
+        <View style={s.configCard}>
+          <Text style={s.configTitle}>Entry pass</Text>
+          <Text style={s.configHint}>Attendees create a free personal pass (photo, name, designation, company). It replaces the Register button on this event.</Text>
+          <Toggle label="Offer a free entry pass" value={passEnabled} onValueChange={setPassEnabled} />
+          {passEnabled && <>
+            <Text style={s.groupHint}>Pass design · 1280 × 1600 PNG</Text>
+            <View style={s.passDesignRow}>
+              <TouchableOpacity style={s.passDesignPicker} onPress={pickPassTemplate} activeOpacity={0.85}>
+                <Image source={passTemplateUri ? { uri: passTemplateUri } : DEFAULT_PASS_TEMPLATE} style={s.passDesignImage} resizeMode="cover" />
+              </TouchableOpacity>
+              <View style={{ flex: 1, gap: 8 }}>
+                <Text style={s.configHint}>{passTemplateUri ? "Your design." : "Sample design. Upload the real one when it is ready."} Leave the photo circle (centre 640, 700, 400 px wide) and the name band below it empty.</Text>
+                <TouchableOpacity style={s.addOption} onPress={pickPassTemplate}><ImagePlus size={15} color="#312FB8" /><Text style={s.addButtonText}>{passTemplateUri ? "Replace design" : "Upload design"}</Text></TouchableOpacity>
+                {passTemplateUri ? <TouchableOpacity onPress={() => setPassTemplateUri(null)}><Text style={s.clearText}>Use sample design</Text></TouchableOpacity> : null}
+              </View>
+            </View>
+            {isEditing && <>
+              <Text style={s.groupHint}>Passes created: {passCount ?? "–"}</Text>
+              <TouchableOpacity style={[s.addButton, exportingPasses && s.disabled]} disabled={exportingPasses} onPress={exportPasses}>
+                {exportingPasses ? <ActivityIndicator color="#312FB8" /> : <><FileSpreadsheet size={17} color="#312FB8" /><Text style={s.addButtonText}>Export passes to Excel</Text></>}
+              </TouchableOpacity>
+            </>}
+          </>}
+        </View>
         <Toggle label="Feature this event" value={featured} onValueChange={setFeatured} />
         <View style={s.configCard}>
           <Text style={s.configTitle}>Add speakers?</Text>
@@ -451,5 +528,8 @@ const s = StyleSheet.create({
   addButton: { height: 44, marginTop: 12, borderRadius: 12, borderWidth: 1, borderColor: "#B9B8E8", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   addButtonText: { color: "#312FB8", fontSize: 13, fontFamily: "Outfit_700Bold" },
   optionRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }, optionInput: { flex: 1, marginTop: 0 },
+  passDesignRow: { flexDirection: "row", gap: 12, marginTop: 12 },
+  passDesignPicker: { width: 112, height: 140, borderRadius: 10, overflow: "hidden", borderWidth: 1, borderColor: "#B9B8E8" },
+  passDesignImage: { width: "100%", height: "100%" },
   addOption: { flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-start", paddingVertical: 10 },
 });
